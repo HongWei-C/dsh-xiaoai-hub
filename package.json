@@ -25,6 +25,8 @@
     "lib",
     "bin",
     "vendor",
+    "docs",
+    "requirements.txt",
     "locale/*.json",
     "icons",
     "cordis.patch.yml",

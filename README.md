@@ -51,12 +51,13 @@ export XIAOAI_PYTHON=/path/to/python3
 
 1. 把仓库放到 DSH 工作区的 `plugin/dsh-xiaoai-hub/`，在 DSH 的插件管理中启用（或添加该本地目录）。
 2. 侧栏出现「小爱中枢」后打开面板，点击「登录」，**扫码登录**小米账号（也可以切换账号密码登录）。
-3. 登录后可以看到账号下的音箱、家电和房间。对已接入的音箱说：
-   > 小爱同学，思考 今天有什么安排
+3. **先配置共享工作区**：在「音响智能」面板的「共享工作区」填写路径或点「选择文件夹…」并保存。默认**没有**工作区，不会再自动使用插件所在目录；未配置时语音工作请求会提示先配置，设备直控仍可用。
+4. 登录后可以看到账号下的音箱、家电和房间。对已接入的音箱说：
+    > 小爱同学，思考 今天有什么安排
 
    只有以当前唤醒词开头的文本会被插件接管，其它语音仍由小爱原生处理。
-4. 在音箱卡片底部打开「输出」开关，AI 的回复才会由这台音箱播报（默认关闭）。
-5. 在「语音规范」和「设备」区域可以修改唤醒词、共享工作区、每台音箱的输入/输出开关、任务播报时限等。
+5. 在音箱卡片底部打开「输出」开关，AI 的回复才会由这台音箱播报（默认关闭）。
+6. 在「语音规范」和「设备」区域可以修改唤醒词、共享工作区、每台音箱的输入/输出开关、任务播报时限等。
 
 ## 配置
 
@@ -73,6 +74,12 @@ export XIAOAI_PYTHON=/path/to/python3
 
 运行数据默认放在插件仓库内的 `work/`（已加入 `.gitignore`），由插件启动时自动创建；可用 `XIAOAI_HOME` 改到别处。常用环境变量：`XIAOAI_HOME`（运行数据目录，默认 `<插件目录>/work`）、`XIAOAI_PYTHON`（覆盖登录脚本自动发现的 Python）、`XIAOAI_TOKEN_PATH`（临时 token 文件位置，默认 `work/mi.token`，清单也写在 token 同级）。
 
+## 常见问题
+
+- **登录提示「未找到可用的 Python 解释器」**：`PATH` 里可能只有 Windows 的应用商店占位（`WindowsApps\python.exe`，0 字节、退出码 9009），或者找到的 Python 没装依赖。请用真实 Python 3 执行 `python -m pip install -r requirements.txt`，并把 `XIAOAI_PYTHON` / 配置项 `pythonPath` 指向它；修改 PATH 或环境变量后需要重启 DSH。
+- **语音工作请求提示先配置共享工作区**：到「音响智能」面板的「共享工作区」填写或选择目录保存；默认不会使用插件所在目录。设备直控不受此限制。
+- **提示「局域网安全门未通过」**：本机必须和至少一台账号下的小爱音箱在同一局域网，且本机 `ping` 可达、ARP MAC 与云端一致；跨网络或没有本地可达音箱时，语音控制、面板控制与 `xiaoai_*` 工具都会被拒绝。
+
 ## 安全与边界
 
 - token 保存在 DSH credentials 服务中；账号密码不写入文件、日志或状态快照。
@@ -83,7 +90,7 @@ export XIAOAI_PYTHON=/path/to/python3
 
 ## 兼容性
 
-为了不让已有安装重新登录或丢数据，以下内部标识保留旧名：credentials 键 `dafeiyu-xiaoai/mi-token`、HTTP 路由前缀 `/api/xiaoai-home`。旧版默认运行目录 `products/tmp/xiaoai-home` 的现有数据应迁移到插件仓库的 `work/`（当前安装已迁移）；`XIAOAI_HOME` 仍可指回任意目录。
+为了不让已有安装重新登录或丢数据，以下内部标识保留旧名：credentials 键 `dafeiyu-xiaoai/mi-token`、HTTP 路由前缀 `/api/xiaoai-home`。升级旧版时，把旧默认运行目录 `products/tmp/xiaoai-home` 里的数据迁移到插件仓库的 `work/`；`XIAOAI_HOME` 仍可指回任意目录。
 
 ## 开发
 
