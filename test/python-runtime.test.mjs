@@ -47,6 +47,24 @@ test('Python 自动发现：优先选依赖齐全的解释器，跳过不可用�
   assert.ok(seen.includes('/plain/python'))
 })
 
+test('Python 自动发现：按 PATH 目录逐个探测，跳过 WindowsApps 占位后继续后面的 Python', () => {
+  const bad = join('C:\\WindowsApps', 'python.exe')
+  const good = join('C:\\Python312', 'python.exe')
+  const seen = []
+  const path = discoverPythonExecutable({
+    env: { PATH: 'C:\\WindowsApps;C:\\Python312' },
+    platform: 'win32',
+    spawnSync(command) {
+      seen.push(command)
+      if (command === bad) return { status: 9009, stdout: '' }
+      if (command === good) return ok(good)
+      return { status: 1, stdout: '' }
+    },
+  })
+  assert.equal(path, good)
+  assert.ok(seen.indexOf(bad) < seen.indexOf(good))
+})
+
 test('Python 自动发现：只认显式环境变量和 PATH，不扫描目录祖先；找不到返回 null', () => {
   assert.equal(discoverPythonExecutable({
     env: {},
