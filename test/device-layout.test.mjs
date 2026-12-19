@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { DeviceLayoutStore } from '../lib/device-layout.js'
 import { DemoDeviceStore } from '../lib/demo-devices.js'

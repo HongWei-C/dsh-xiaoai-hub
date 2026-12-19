@@ -19,8 +19,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-WORKSPACE = HERE.parents[1]
 sys.path.insert(0, str(HERE / "vendor"))
+sys.dont_write_bytecode = True
 
 SPEAKER_HARDWARE = {
     "LX01", "LX04", "LX05", "LX05A", "LX5A", "LX06", "LX07", "LX08",

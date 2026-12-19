@@ -27,8 +27,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parents[1]
-WORKSPACE = HERE.parents[1]
 sys.path.insert(0, str(HERE / "vendor"))
+sys.dont_write_bytecode = True
 
 ACCOUNT = "https://account.xiaomi.com"
 SERVICE_LOGIN = ACCOUNT + "/pass/serviceLogin"

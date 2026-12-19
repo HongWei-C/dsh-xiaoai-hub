@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { XiaomiLoginSession } from '../lib/login-session.js'
@@ -87,7 +87,7 @@ test('密码错误 70016「登录验证失败」不误报成验证码错误', { 
   ].join('\n')
   const output = execFileSync(python, ['-X', 'utf8', '-c', code, source], {
     encoding: 'utf8',
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' },
   })
   const [[code1, message1], [code2], [code3]] = JSON.parse(output)
   assert.equal(code1, 'login_failed')

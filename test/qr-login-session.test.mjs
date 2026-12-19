@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { XiaomiQrLoginSession } from '../lib/qr-login-session.js'
 import { resolvePythonExecutable } from '../lib/python-runtime.js'

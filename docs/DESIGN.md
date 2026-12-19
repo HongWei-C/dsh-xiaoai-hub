@@ -4,7 +4,7 @@
 
 DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时在「小爱中枢」面板查看输入流和控制设备卡片。
 
-> 仓库与插件包名现为 `dsh-xiaoai-hub`。为了不破坏已有安装和登录状态，内部持久化标识沿用旧名：DSH credentials 键 `dafeiyu-xiaoai/mi-token`、默认运行目录 `products/tmp/xiaoai-home`，以及本地 HTTP 路由前缀 `/api/xiaoai-home`。
+> 仓库与插件包名现为 `dsh-xiaoai-hub`。为了不破坏已有登录状态，DSH credentials 键沿用旧名 `dafeiyu-xiaoai/mi-token`，本地 HTTP 路由前缀仍是 `/api/xiaoai-home`。运行数据默认改到插件仓库内的 `work/`（已 gitignore）；旧版 `products/tmp/xiaoai-home` 数据需一次性迁移到 `work/`。
 
 ## 现在做了什么
 
@@ -17,7 +17,7 @@ DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时
 - **语音接入 DSH 对话（`lib/speaker-session-bridge.js`）**
   - 每台音箱一个独立 session，sessionKey 是稳定但不暴露原始 deviceId 的 `speakerKey`（deviceId 的 SHA-256 前 16 位）；`speakerKey → sessionId` 存 `speaker-sessions.json`，sessionId 用 `session-<uuid>`，插件重启后恢复同一个对话。
   - **工作区分组**：仅给 `meta.cwd` 不会让直接 `agents.create` 出来的 session 进入侧栏工作区。bridge 创建/恢复 session 后通过 `workspaceRegistry.resolveByPath(workspace)`（找不到则 `workspaceRegistry.create(workspace)`）拿到 Workspace，再 `workspace.attachSession(sessionId)` 挂进分组；启动时 `reconcileWorkspace()` 会把 `speaker-sessions.json` 中已存在但还挂在「未分组」的同工作区旧语音 session 补挂到当前工作区。
-  - **所有音箱共用同一个工作区，可在「音响智能」面板里直接配置**：可手写路径后点「保存」，也可点「选择文件夹…」弹出 Windows 系统文件夹选择窗口（Host 通过 DSH `directoryPicker` 的 native 能力 `/voice/pick-workspace`，选完自动保存；取消不改变设置）。保存后立即 `POST /voice/settings {workspace}` 生效并持久化到 `voice-settings.json`（覆盖插件默认 `config.workspace`/`cwd`；缺省为插件所在 DSH 工作区，即插件目录上两级）。创建 session 时把该绝对路径写入 `meta.cwd`；工作区改变会卸下旧 live 会话，下次输入为新对话使用新工作区，旧对话保留在原工作区不自动删除。
+  - **所有音箱共用同一个工作区，可在「音响智能」面板里直接配置**：可手写路径后点「保存」，也可点「选择文件夹…」弹出 Windows 系统文件夹选择窗口（Host 通过 DSH `directoryPicker` 的 native 能力 `/voice/pick-workspace`，选完自动保存；取消不改变设置）。保存后立即 `POST /voice/settings {workspace}` 生效并持久化到 `voice-settings.json`（覆盖插件默认 `config.workspace`/`cwd`；**未配置时没有默认目录，面板显示「需要配置」，语音工作请求提示先配置，设备直控仍可用**）。创建 session 时把该绝对路径写入 `meta.cwd`；工作区改变会卸下旧 live 会话，下次输入为新对话使用新工作区，旧对话保留在原工作区不自动删除。
   - 新事件在 `XiaomiInputService.onEvent` 里交给 bridge；**不带唤醒词的文本不由插件接入或代答，仍由小爱音箱原生控制/原生语音处理**。带唤醒词的文本先检查该音箱的「允许/禁止接入 DeepSeek」独立开关（默认允许，`POST /voice/settings {speakerKey,enabled}`，持久化到 `voice-settings.json`），禁止的音箱直接丢弃新输入/待处理队列并卸下 live 会话；仍允许的音箱再用 `parseThinkingTrigger(text, wakeWord)` 过滤：只有开头为当前唤醒词（`voiceSettings.wakeWord`，默认「思考」，面板 `POST /voice/settings {wakeWord}` 可改并持久化）且还有内容的文本才排队并去掉该唤醒词前缀（以及紧随其后的空白/冒号/逗号等分隔）。同一音箱串行（`followup` 后 `whenIdle` 才放下一条），不同音箱各自独立互不阻塞。排队后的每条正文先交给**语音意图路由**做一次结构化分类（`lib/voice-intent.js`，通过 DSH `llm.stream` 调当前默认 DeepSeek 模型，一次性请求、不写 session 日志）：`route=device` 时只允许当前已接入设备对应的白名单写动作（开关、温度、风档、模式、音量、静音、信号源等），插件通过现有 `actDevice` 直接执行，不创建/进入 DSH 工作会话，结果可用时直接播报；设备未接入、目标不明确等 `route=reply` 只回一句提示（播报关闭时按工作类处理）；其它 `route=work` 才把原正文以 `role:'user'` 的 UserMessage 进入正常 DSH session，由该音箱的默认 agent/模型处理。分类请求超时、不可用或输出非法时安全退回 `route=work`，不会丢语音；设备动作编号、设备 id、温度和音量参数都经白名单/范围校验，模型不能执行编造的 action。查询设备状态/设备清单走 `route=work`，由 DSH 的设备工具处理。分类请求会带上完整连续文本和**发声音箱所在房间**（由 speakerKey→MiNA/设备清单映射）；一段话可以返回并按顺序执行多个动作。用户省略房间时按当前房间选设备，当前房间只有唯一同类设备时即使模型标错也会被纠正到当前房间；明确说出别的房间时才允许控制别处。
   - **语音播报**：`speakerKey` 经 `inputService` 的 MiNA 音箱清单映射到原生小爱设备，再用 MiNA `mibrain text_to_speech` 让**发起这条语音的那台音箱**朗读。每次真正发 `text_to_speech` 之前，先读一次 `player_get_play_status`：只有 `status=1`（且不在本服务刚发出的 DeepSeek TTS 预计播放窗口内，避免把上一条排队输出误判成原生回复）才尝试打断原生输出——先调用一次 `mibrain / stop_tts`；该型号返回不支持（实测 LX06 code101/code900）时只兜底调用一次 `mediaplayer / player_play_operation stop`（已实测原生 TTS 的 status 会从 1→0）。**成功打断原生的这一条播报会在正文前加「智能介入。」；没有可打断的原生输出不加，已在播放的本服务上一条排队输出被停掉也不加。每个播报请求最多这两次顺序兜底，不设轮询、不设定时器反复打断。**随后马上发 DeepSeek 的 `text_to_speech`。工作类回复在 `whenIdle` 后取本轮新增的 `assistant/message` 最后一个文本块、去掉 Markdown/代码块；**清理后超过 120 字会调用一次默认模型做口播摘要**（保留结论、关键数字和待确认事项，1–3 句、最多 120 个汉字，不照读原文），摘要失败才用本地截断兜底。**结果播报硬上限 200 字（含「智能介入」前缀和截断提示语）；过程播报硬上限 50 字（含前缀）；`SpeakerService.speak` 会按总上限再次截断。**设备直控则朗读设备名+动作结果（例如「客厅空调，目标温度 26°C」）；失败只记 `lastSpeakError`/`speakErrors`，不影响设备动作。**长任务进度**：工作类 turn 开始后先等 20 秒（`progressIntervalMs`）播第一次，之后间隔按 `progressBackoffFactor=1.5` 渐进拉长（20→30→45→67.5→101.25→151.875 秒……），每次播报「任务进行中，已用时约 N 秒……」（有工具调用时附已执行步数），不阻塞任务；`whenIdle` / 停止命令 / 时限到达时清计时器。**播报时限 `taskBroadcastTimeoutMinutes` 默认 10 分钟，可在「音响智能」面板「任务播报时限（分钟）」输入+保存（1–1440 整数分钟，持久化到 voice-settings.json）。** 到时限只语音提醒一次（「任务已超过 N 分钟，后续不再播报，请到会话查看。」，按过程播报 50 字上限），并取消当前任务后续的进度和最终结果播报；不取消任务本身。**语音停止命令**：唤醒词后正文为当前终止播报词（`voiceSettings.stopWord`，默认「停止任务播报」，可在面板输入+保存并持久化；尾部标点忽略）时在 `enqueue` 直接拦截，不进入队列、不走意图分类；它只取消当前这一任务的后续进度/最终播报，并立即停止正在播放的声音，不取消 DSH 任务、不删除队列里的其它语音任务。每台音箱有独立「DeepSeek 语音播报」输出开关（`POST /voice/settings {speakerKey,ttsEnabled}` 持久化；默认关闭，关闭后仍可直控设备，只是不出声）。**这个开关只控制插件通过 MiNA 主动播报的 DeepSeek 输出语音，不改音量/静音，不拦截音箱自己原生处理语音产生的原生回复。**
   - 新对话创建时若 `sessionTitle` 服务可用，把标题固定为「小爱语音 · 音箱名」，方便在 DSH 侧栏里找。
@@ -90,11 +90,11 @@ DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时
 python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 ```
 
-- 终端脚本用 getpass 隐藏密码输入；成功后写 `products\tmp\xiaoai-home\mi.token` 和设备/房间清单。插件运行时会把这个文件迁进 DSH credentials 并删除明文文件；如果插件没运行，文件会先留在那里。
-- token / 凭据**不要外传、不要贴进聊天**。清掉 `products\tmp\` 里的设备清单不会丢凭据；在 DSH 里删除该 credential 记录或 token 失效才需要重新登录。
+- 终端脚本用 getpass 隐藏密码输入；成功后写 `work/mi.token` 和设备/房间清单。插件运行时会把这个文件迁进 DSH credentials 并删除明文文件；如果插件没运行，文件会先留在那里。
+- token / 凭据**不要外传、不要贴进聊天**。清掉 `work/` 里的设备清单不会丢凭据；在 DSH 里删除该 credential 记录或 token 失效才需要重新登录。
 - token 过期时页面会显示「重新登录」按钮，点击打开弹窗重新选择扫码或密码登录。
 
-也可以用环境变量 `XIAOAI_HOME` 改运行目录（默认 `products/tmp/xiaoai-home`）；用 `XIAOAI_TOKEN_PATH` 单独改 token 文件位置。当前会话若使用别的路径，登录时 `--token` 要填同一个。
+运行数据默认放在插件仓库内的 `work/`（已 gitignore，启动时自动创建），也可以用环境变量 `XIAOAI_HOME` 改到别处；用 `XIAOAI_TOKEN_PATH` 单独改 token 文件位置。当前会话若使用别的路径，登录时 `--token` 要填同一个。
 
 ## 语音对话配置（每音箱独立 session，共用工作区）
 
@@ -103,7 +103,7 @@ python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 ```yaml
 - id: dsh-xiaoai-hub
   config:
-    # 可选；省略时默认插件所在 DSH 工作区（插件目录上两级）。所有小爱对话共用，支持绝对路径、相对路径或 ~
+    # 未配置时没有默认目录，面板需要配置；所有小爱对话共用，支持绝对路径、相对路径或 ~
     workspace: 'D:\my-workspace'
     sessionIdleTimeout: 1800000                 # 闲置清理阈值(ms)：默认 30 分钟，且低于 30 分钟会被提升到 30 分钟；0=不自动清理
     sessionSweepIntervalMs: 60000               # 清理扫描周期(ms)，默认 60 秒

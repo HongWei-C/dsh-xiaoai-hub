@@ -110,15 +110,15 @@ async function readJson(req) {
   }
 }
 
-/** 默认放在本工作区的临时运行目录，可用 XIAOAI_HOME 覆盖。
- *  目录名 xiaoai-home 沿用历史值，保证升级后还能读到原有设备清单和语音设置。 */
+/** 默认是插件仓库内的 work/（已 gitignore），可用 XIAOAI_HOME 覆盖。 */
 function runtimeDir() {
   const fromEnv = process.env.XIAOAI_HOME
-  return fromEnv && fromEnv.trim() ? fromEnv : join(WORKSPACE, 'products', 'tmp', 'xiaoai-home')
+  return fromEnv && fromEnv.trim() ? fromEnv : join(HERE, 'work')
 }
 
-function resolveWorkspaceDir(raw, fallback = WORKSPACE) {
-  let input = String(raw || '').trim() || fallback
+function resolveWorkspaceDir(raw) {
+  let input = String(raw || '').trim()
+  if (!input) throw new Error('请先配置共享工作区')
   if (input === '~' || input.startsWith('~/') || input.startsWith('~\\')) {
     input = join(homedir(), input.slice(1))
   }
@@ -133,24 +133,35 @@ export function apply(ctx, config = {}) {
 
   // 所有音箱共用工作区：先取插件配置默认值，再由面板保存的 voice-settings.json 覆盖。
   const configuredWorkspace = String(config.workspace || config.cwd || '').trim()
-  let configuredSharedWorkspace = WORKSPACE
-  try {
-    configuredSharedWorkspace = resolveWorkspaceDir(configuredWorkspace || WORKSPACE)
-  } catch (error) {
-  console.warn('[dsh-xiaoai-hub] 配置的工作区不可用，回退到主工作区：' + (error?.message || error))
+  let configuredSharedWorkspace = ''
+  if (configuredWorkspace) {
+    try {
+      configuredSharedWorkspace = resolveWorkspaceDir(configuredWorkspace)
+    } catch (error) {
+      console.warn('[dsh-xiaoai-hub] 配置的工作区不可用，已忽略：' + (error?.message || error))
+    }
   }
   const voiceSettings = new VoiceSettingsStore({
     file: join(home, 'voice-settings.json'),
     defaultWorkspace: configuredSharedWorkspace,
   })
-  let sharedWorkspace = configuredSharedWorkspace
-  try {
-    sharedWorkspace = resolveWorkspaceDir(voiceSettings.workspace || configuredSharedWorkspace, configuredSharedWorkspace)
-    if (voiceSettings.workspace !== sharedWorkspace) voiceSettings.setWorkspace(sharedWorkspace)
-  } catch (error) {
-  console.warn('[dsh-xiaoai-hub] 已保存的语音工作区不可用，回退到默认工作区：' + (error?.message || error))
+  let sharedWorkspace = ''
+  const savedWorkspace = String(voiceSettings.workspace || '').trim()
+  if (savedWorkspace) {
+    try {
+      sharedWorkspace = resolveWorkspaceDir(savedWorkspace)
+      if (voiceSettings.workspace !== sharedWorkspace) voiceSettings.setWorkspace(sharedWorkspace)
+    } catch (error) {
+      console.warn('[dsh-xiaoai-hub] 已保存的语音工作区不可用，当前视作未配置：' + (error?.message || error))
+      try { voiceSettings.clearWorkspace() } catch { /* ignore */ }
+    }
+  }
+  if (!sharedWorkspace && configuredSharedWorkspace) {
     sharedWorkspace = configuredSharedWorkspace
     try { if (voiceSettings.workspace !== sharedWorkspace) voiceSettings.setWorkspace(sharedWorkspace) } catch { /* ignore */ }
+  }
+  if (!sharedWorkspace) {
+    console.warn('[dsh-xiaoai-hub] 尚未配置共享工作区，请到「音响智能」面板选择或填写工作区。')
   }
 
   const stateFile = join(home, 'devices.json')

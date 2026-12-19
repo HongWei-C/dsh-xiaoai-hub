@@ -60,18 +60,18 @@ export XIAOAI_PYTHON=/path/to/python3
 
 ## 配置
 
-插件默认配置在 `cordis.patch.yml`：不指定 `workspace` 时使用插件所在的 DSH 工作区；闲置 30 分钟回收语音会话；单音箱队列上限 20 条。需要覆盖时在 profile 的配置里写：
+插件默认配置在 `cordis.patch.yml`：**共享工作区默认未配置，需要先设置，不再默认使用插件所在目录**；未配置时面板的共享工作区显示「需要配置」，语音工作请求会提示先配置（设备直控仍可用）。闲置 30 分钟回收语音会话；单音箱队列上限 20 条。需要覆盖时在 profile 的配置里写：
 
 ```yaml
 - id: dsh-xiaoai-hub
   config:
-    workspace: 'D:\my-workspace'   # 可选：所有音箱的语音会话共用；支持绝对/相对路径或 ~
+    workspace: 'D:\my-workspace'   # 推荐显式配置：所有音箱的语音会话共用；支持绝对/相对路径或 ~；不配则需在面板里填写
     pythonPath: 'C:\Python312\python.exe'  # 可选：登录脚本的 Python；不填则自动发现
     sessionIdleTimeout: 1800000    # 可选：空闲回收阈值（毫秒）
     maxQueue: 20                   # 可选：单音箱待处理语音上限
 ```
 
-常用环境变量：`XIAOAI_HOME`（运行数据目录，默认 `products/tmp/xiaoai-home`）、`XIAOAI_PYTHON`（覆盖登录脚本自动发现的 Python）、`XIAOAI_TOKEN_PATH`（临时 token 文件位置）。
+运行数据默认放在插件仓库内的 `work/`（已加入 `.gitignore`），由插件启动时自动创建；可用 `XIAOAI_HOME` 改到别处。常用环境变量：`XIAOAI_HOME`（运行数据目录，默认 `<插件目录>/work`）、`XIAOAI_PYTHON`（覆盖登录脚本自动发现的 Python）、`XIAOAI_TOKEN_PATH`（临时 token 文件位置，默认 `work/mi.token`，清单也写在 token 同级）。
 
 ## 安全与边界
 
@@ -83,7 +83,7 @@ export XIAOAI_PYTHON=/path/to/python3
 
 ## 兼容性
 
-为了不让已有安装重新登录或丢数据，以下内部标识保留旧名：credentials 键 `dafeiyu-xiaoai/mi-token`、运行目录 `products/tmp/xiaoai-home`、HTTP 路由前缀 `/api/xiaoai-home`。
+为了不让已有安装重新登录或丢数据，以下内部标识保留旧名：credentials 键 `dafeiyu-xiaoai/mi-token`、HTTP 路由前缀 `/api/xiaoai-home`。旧版默认运行目录 `products/tmp/xiaoai-home` 的现有数据应迁移到插件仓库的 `work/`（当前安装已迁移）；`XIAOAI_HOME` 仍可指回任意目录。
 
 ## 开发
 
@@ -95,6 +95,8 @@ node --test $tests
 ```
 
 登录相关测试会启动 Python 子进程，使用 `XIAOAI_PYTHON` 或和插件相同的自动发现结果（优先带 aiohttp/yarl 的解释器），不再写死作者机器路径；如果当前环境没有可用 Python（且没有设置 `XIAOAI_PYTHON`），这 4 项登录测试会跳过，其余测试照常运行。
+
+测试临时目录统一创建在插件仓库的 `work/tmp/` 下（已 gitignore，不再写系统 TEMP）；Python 登录子进程设置 `PYTHONDONTWRITEBYTECODE=1` 且脚本禁止写 `.pyc`，不会在 `bin/`、`vendor/` 留下 `__pycache__`。
 
 ## 许可
 

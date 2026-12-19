@@ -2131,7 +2131,7 @@ window.__ModuleLoader__.load({
               disabled: savingWorkspace || pickingWorkspace || savingWakeWord,
               autoComplete: 'off',
               spellCheck: false,
-              placeholder: '工作区绝对路径',
+              placeholder: '需要配置：请填写或选择共享工作区',
               'aria-label': '所有小爱音箱共享的 DSH 工作区路径',
               onChange: (e) => setDraft(e.target.value),
             }),
@@ -2148,6 +2148,7 @@ window.__ModuleLoader__.load({
             }, savingWorkspace ? '保存中…' : '保存'),
           ),
         ),
+        !currentWorkspace ? h('div', { className: 'xiaoai-settings-hint' }, '尚未配置共享工作区：语音工作请求需要先配置；设备直控不受影响。') : null,
         localErr ? h('div', { className: 'xiaoai-settings-error', role: 'alert' }, localErr) : null,
       )
     }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { SpeakerSessionBridge, nextProgressDelayMs, parseThinkingTrigger } from '../lib/speaker-session-bridge.js'
 
@@ -890,6 +890,47 @@ test('音量二次确认：69%直接执行，70%以上先确认；确认/取消�
     assert.equal(bridge.snapshot().confirmationsCancelled, 1)
     assert.equal(bridge.snapshot().pendingConfirmations, 0)
     assert.equal(classified, 3, '确认/取消不进入意图分类')
+    await bridge.disposeAll()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('未配置共享工作区：工作请求提示先配置且不建会话，设备直控仍可执行', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-no-workspace-'))
+  try {
+    const agents = new FakeAgents()
+    const spoken = []
+    const executed = []
+    const bridge = new SpeakerSessionBridge({
+      file: join(dir, 'speaker-sessions.json'),
+      workspace: '',
+      getAgents: () => agents,
+      idleTimeoutMs: 0,
+      sweepIntervalMs: 0,
+      progressIntervalMs: 0,
+      logger: { info() {}, warn() {} },
+      isTtsEnabled: () => true,
+      speak: async ({ text }) => { spoken.push(text); return { ok: true } },
+      classifyIntent: async ({ text }) => text.includes('空调')
+        ? { route: 'device', actions: [{ deviceId: 'ac1', deviceName: '客厅空调', kind: 'ac', action: 'set_temperature', args: { temperature: 28 } }] }
+        : { route: 'work' },
+      executeDeviceIntent: async (intent) => {
+        executed.push(intent)
+        return { ok: true, count: 1, message: '客厅空调已设置好。' }
+      },
+    })
+    const event = { speakerKey: 'aaaa000000000001', speaker: { name: '小爱A', hardware: 'LX06' } }
+    bridge.enqueue({ ...event, text: '思考 写一份报告' })
+    await bridge.flush()
+    assert.equal(spoken.at(-1), '还没有配置共享工作区，请在「音响智能」面板选择或填写工作区。')
+    assert.equal(agents.created.length, 0)
+    bridge.enqueue({ ...event, text: '思考 把客厅空调调到28度' })
+    await bridge.flush()
+    assert.equal(executed.length, 1)
+    assert.equal(executed[0].actions[0].deviceId, 'ac1')
+    assert.equal(spoken.at(-1), '客厅空调已设置好。')
+    assert.equal(agents.created.length, 0, '设备直控不需要共享工作区')
     await bridge.disposeAll()
   } finally {
     await rm(dir, { recursive: true, force: true })

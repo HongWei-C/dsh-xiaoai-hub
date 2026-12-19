@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { apply } from '../index.js'
@@ -79,7 +79,8 @@ test('Host 插件：注册路由、状态接口、演示设备操作与输入轮
     assert.equal(state.layers.scheduler, 'per-speaker-queue')
     assert.equal(state.layers.decision, 'dsh-agent')
     assert.equal(state.layers.execution, 'mixed')
-    assert.equal(typeof state.speakerSessions.workspace, 'string')
+    assert.equal(state.speakerSessions.workspace, '', '没有配置 workspace 时不再默认用插件所在目录')
+    assert.equal(state.voiceSettings.workspace, '')
     assert.equal(state.account.username, '')
     assert.deepEqual(state.speakerSessions.sessions, [])
     assert.equal(state.speakerSync.native, true)

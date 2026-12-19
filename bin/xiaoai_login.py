@@ -18,8 +18,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]  # plugin/dsh-xiaoai-hub
-WORKSPACE = HERE.parents[1]  # DafeiYu
 sys.path.insert(0, str(HERE / "vendor"))
+sys.dont_write_bytecode = True
 
 from miservice import MiAccount, MiIOService, MiNAService  # noqa: E402
 
@@ -133,7 +133,7 @@ def main() -> int:
     parser.add_argument(
         "--token",
         default=os.environ.get("XIAOAI_TOKEN_PATH")
-        or str(WORKSPACE / "products" / "tmp" / "xiaoai-home" / "mi.token"),
+        or str(HERE / "work" / "mi.token"),
         help="token 文件路径",
     )
     args = parser.parse_args()

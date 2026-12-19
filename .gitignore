@@ -15,6 +15,9 @@ env/
 # Personal data and runtime state: NEVER commit these
 # ---------------------------------------------------------------------------
 
+# Default runtime data and test temp files live in plugin-repo/work/.
+/work/
+
 # Xiaomi login token. The plugin normally moves it into the DSH credentials
 # service and deletes the temporary file, but an interrupted login can leave it.
 mi.token

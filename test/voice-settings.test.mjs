@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { VoiceSettingsStore } from '../lib/voice-settings.js'
 
@@ -82,6 +82,11 @@ test('语音设置持久化：共享工作区 + 每音箱独立允许/禁止开�
     assert.equal(again.snapshot().taskBroadcastTimeoutMinutes, 5)
     again.setWakeWord('  唤醒  ')
     assert.equal(again.wakeWord, '唤醒')
+    again.clearWorkspace()
+    assert.equal(again.workspace, '')
+    const cleared = new VoiceSettingsStore({ file, defaultWorkspace: '', logger: { warn() {} } })
+    assert.equal(cleared.workspace, '')
+    assert.equal(cleared.snapshot().workspace, '')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
