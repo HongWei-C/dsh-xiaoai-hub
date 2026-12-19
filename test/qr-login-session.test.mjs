@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { XiaomiQrLoginSession } from '../lib/qr-login-session.js'
+import { resolvePythonExecutable } from '../lib/python-runtime.js'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function waitFor(fn, timeout = 8000) {
@@ -32,7 +33,6 @@ test('扫码登录会话：二维码事件 → 等待 → 授权/同步 → 保�
   const session = new XiaomiQrLoginSession({
     tokenPath: join(dir, 'mi.token'),
     scriptPath: fake,
-    pythonPath: process.env.XIAOAI_PYTHON || 'D:\\ai\\venv\\Scripts\\python.exe',
     onTokenReady: async () => { saved += 1 },
     timeoutMs: 20000,
   })
@@ -68,7 +68,7 @@ test('扫码登录会话：取消立即回到 idle 并清掉二维码；二维�
     'print(json.dumps({"type":"qr","dataUrl":"data:image/png;base64,AAAA","expiresAt":1}), flush=True)',
     'print(json.dumps({"type":"error","code":"qr_expired","message":"二维码已过期，请重新生成。"}), flush=True)',
   ].join('\n'), 'utf8')
-  const base = { tokenPath: join(dir, 'mi.token'), pythonPath: process.env.XIAOAI_PYTHON || 'D:\\ai\\venv\\Scripts\\python.exe', timeoutMs: 20000 }
+  const base = { tokenPath: join(dir, 'mi.token'), pythonPath: resolvePythonExecutable(), timeoutMs: 20000 }
   try {
     const session = new XiaomiQrLoginSession({ ...base, scriptPath: slow })
     session.start()

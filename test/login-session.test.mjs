@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { XiaomiLoginSession } from '../lib/login-session.js'
+import { resolvePythonExecutable } from '../lib/python-runtime.js'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function waitFor(fn, timeout = 8000) {
@@ -42,7 +43,6 @@ test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和�
   const session = new XiaomiLoginSession({
     tokenPath: join(dir, 'mi.token'),
     scriptPath: fake,
-    pythonPath: process.env.XIAOAI_PYTHON || 'D:\\ai\\venv\\Scripts\\python.exe',
     onTokenReady: async (info) => { saved += 1; savedUsername = info && info.username },
     timeoutMs: 20000,
   })
@@ -74,7 +74,7 @@ test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和�
 })
 
 test('密码错误 70016「登录验证失败」不误报成验证码错误', () => {
-  const python = process.env.XIAOAI_PYTHON || 'D:\\ai\\venv\\Scripts\\python.exe'
+  const python = resolvePythonExecutable()
   const source = fileURLToPath(new URL('../bin/xiaoai_login_stdio.py', import.meta.url))
   const code = [
     'import importlib.util, json, sys',

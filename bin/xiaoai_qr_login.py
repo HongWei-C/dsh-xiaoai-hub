@@ -75,7 +75,7 @@ async def main(token_path: Path) -> int:
         from yarl import URL
         from miservice import MiAccount, MiIOService, MiNAService
     except Exception:
-        emit({"type": "error", "code": "dependency", "message": "扫码登录依赖不可用，请用 D:\\ai\\venv 的 Python 运行插件。"})
+        emit({"type": "error", "code": "dependency", "message": "扫码登录依赖不可用，请在 XIAOAI_PYTHON / config.pythonPath 指定的 Python 里安装 requirements.txt 的依赖（aiohttp、yarl）。"})
         return 2
 
     stage = "init"

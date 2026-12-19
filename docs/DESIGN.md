@@ -75,7 +75,7 @@ DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时
 ### 方式二：账号密码登录
 
 1. 切到「账号密码登录」标签，输入小米账号（手机号 / 邮箱 / 小米 ID）和密码，点「登录」。与扫码登录互斥，已有扫码在进行时需先等它完成或取消。
-2. Host 把凭据通过 stdin 交给 `bin/xiaoai_login_stdio.py` 子进程（内置 MiService 3.0.1 + `XIAOAI_PYTHON`（默认 `D:\ai\venv\Scripts\python.exe`）的 aiohttp；账号密码**不放进命令行参数、不写文件、不进日志、不进状态快照**）。
+2. Host 把凭据通过 stdin 交给 `bin/xiaoai_login_stdio.py` 子进程（内置 MiService 3.0.1 + 登录 Python 环境里的 aiohttp；Python 解析优先 `config.pythonPath` / `XIAOAI_PYTHON`，否则自动找当前环境，见 README；账号密码**不放进命令行参数、不写文件、不进日志、不进状态快照**）。
 3. 如果小米要求短信或邮箱验证码，表单会切成验证码输入；输入后继续。支持取消和超时（5 分钟）。若小米要求 captcha 或手机确认界面，可能失败，重试或改用终端备用方式。
 4. 登录成功后会同时申请 `micoapi` 和 `xiaomiio`，并写 `xiaomi-devices.json`、`xiaomi-rooms.json`。
 5. 两种登录的 token 都会被存进 **DSH credentials 服务**的记录 `dafeiyu-xiaoai/mi-token`（历史键名，为兼容已有登录数据而保留；`grant` 类型），临时 `mi.token` 随即删除。
@@ -87,7 +87,7 @@ DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时
 **终端备用方式**（仍保留）：
 
 ```powershell
-& 'D:\ai\venv\Scripts\python.exe' 'D:\ai\DSH_workspace\DafeiYu\plugin\dsh-xiaoai-hub\bin\xiaoai_login.py'
+python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 ```
 
 - 终端脚本用 getpass 隐藏密码输入；成功后写 `products\tmp\xiaoai-home\mi.token` 和设备/房间清单。插件运行时会把这个文件迁进 DSH credentials 并删除明文文件；如果插件没运行，文件会先留在那里。
@@ -180,7 +180,7 @@ $tests = (Get-ChildItem -LiteralPath .\test -Filter '*.test.mjs').FullName
 node --test $tests
 ```
 
-登录相关测试会启动 Python 子进程，默认使用 `D:\ai\venv\Scripts\python.exe`，可用环境变量 `XIAOAI_PYTHON` 指向别的 Python。
+登录相关测试会启动 Python 子进程，可用环境变量 `XIAOAI_PYTHON` 指定 Python；未指定时使用与插件相同的自动发现结果（优先有 aiohttp/yarl 的环境），不写死机器路径。
 
 ## 许可
 

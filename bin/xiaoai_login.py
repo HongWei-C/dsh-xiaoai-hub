@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """登小米账号并把 micoapi token 写到本插件的本地运行目录。
 
-用法（在能访问小米云的终端里）：
-& 'D:\\ai\\venv\\Scripts\\python.exe' .\\plugin\\dsh-xiaoai-hub\\bin\\xiaoai_login.py
+用法（在能访问小米云的终端里，用你环境里的 Python）：
+python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 
 密码用 getpass 隐藏输入；优先读环境变量 MI_USER / MI_PASS。
 只写 token 文件和打印设备名，不打印密码、serviceToken、passToken。
@@ -44,7 +44,7 @@ async def run(args: argparse.Namespace) -> int:
     try:
         import aiohttp
     except ImportError:
-        print("缺少 aiohttp。请用 D:\\ai\\venv\\Scripts\\python.exe 运行，或安装 aiohttp。")
+        print("缺少 aiohttp。请在当前 Python 里运行 python -m pip install -r requirements.txt，或把 XIAOAI_PYTHON / config.pythonPath 指向已安装依赖的 Python。")
         return 2
 
     async with aiohttp.ClientSession() as session:

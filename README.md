@@ -26,7 +26,14 @@
 | 模型 | DSH 中至少有一个可用的 LLM | 语音意图分类、长回复口播摘要和语音对话 |
 | 网络 | 能通过 HTTPS 访问小米云（`account.xiaomi.com`、`api.io.mi.com`、`api2.mina.mi.com` 等） | 登录、设备清单、输入轮询、控制与播报 |
 
-**必须改的路径**：登录脚本默认使用作者机器上的 `D:\ai\venv\Scripts\python.exe`。别人安装后要把 `XIAOAI_PYTHON` 指向自己的 Python：
+**Python 环境**：仓库不再写死任何作者机器路径。登录脚本按下面顺序自动找解释器，优先选已装 `aiohttp`、`yarl` 的那个：
+
+1. 配置项 `pythonPath` 或环境变量 `XIAOAI_PYTHON`
+2. 环境变量 `PYTHON` / `PYTHON3`，以及 `VIRTUAL_ENV` / `CONDA_PREFIX` 对应的虚拟环境
+3. 从当前目录和插件目录向上找到的 `.venv`、`venv` 或 `env`
+4. `PATH` 里的 `python3` / `python`（Windows 最后再试 `py -3`）
+
+需要显式指定时（例如自己另有虚拟环境）：
 
 ```powershell
 # Windows PowerShell
@@ -39,7 +46,7 @@ export XIAOAI_PYTHON=/path/to/python3
 
 ## 快速开始
 
-准备：可运行的 DSH（带 Web UI）；一台支持的米家小爱音箱；一个带 `aiohttp` 的 Python 环境（默认取 `D:\ai\venv\Scripts\python.exe`，可用 `XIAOAI_PYTHON` 指定）。
+准备：可运行的 DSH（带 Web UI）；一台支持的米家小爱音箱；一个带 `aiohttp` 的 Python 3 环境（自动发现；也可用 `pythonPath` 配置或 `XIAOAI_PYTHON` 指定）。
 
 1. 把仓库放到 DSH 工作区的 `plugin/dsh-xiaoai-hub/`，在 DSH 的插件管理中启用（或添加该本地目录）。
 2. 侧栏出现「小爱中枢」后打开面板，点击「登录」，**扫码登录**小米账号（也可以切换账号密码登录）。
@@ -58,11 +65,12 @@ export XIAOAI_PYTHON=/path/to/python3
 - id: dsh-xiaoai-hub
   config:
     workspace: 'D:\my-workspace'   # 可选：所有音箱的语音会话共用；支持绝对/相对路径或 ~
+    pythonPath: 'C:\Python312\python.exe'  # 可选：登录脚本的 Python；不填则自动发现
     sessionIdleTimeout: 1800000    # 可选：空闲回收阈值（毫秒）
     maxQueue: 20                   # 可选：单音箱待处理语音上限
 ```
 
-常用环境变量：`XIAOAI_HOME`（运行数据目录，默认 `products/tmp/xiaoai-home`）、`XIAOAI_PYTHON`（登录脚本使用的 Python）、`XIAOAI_TOKEN_PATH`（临时 token 文件位置）。
+常用环境变量：`XIAOAI_HOME`（运行数据目录，默认 `products/tmp/xiaoai-home`）、`XIAOAI_PYTHON`（覆盖登录脚本自动发现的 Python）、`XIAOAI_TOKEN_PATH`（临时 token 文件位置）。
 
 ## 安全与边界
 
@@ -85,7 +93,7 @@ $tests = (Get-ChildItem -LiteralPath .\test -Filter '*.test.mjs').FullName
 node --test $tests
 ```
 
-登录相关测试会启动 Python 子进程，默认用 `XIAOAI_PYTHON` 指定的解释器；未设置时使用 `D:\ai\venv\Scripts\python.exe`。
+登录相关测试会启动 Python 子进程，使用 `XIAOAI_PYTHON` 或和插件相同的自动发现结果（优先带 aiohttp/yarl 的解释器），不再写死作者机器路径。
 
 ## 许可
 

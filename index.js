@@ -337,10 +337,12 @@ export function apply(ctx, config = {}) {
   const loginSession = new XiaomiLoginSession({
     tokenPath,
     onTokenReady: absorbTokenFile,
+    pythonPath: typeof config.pythonPath === 'string' ? config.pythonPath : null,
   })
   const qrLoginSession = new XiaomiQrLoginSession({
     tokenPath,
     onTokenReady: absorbTokenFile,
+    pythonPath: typeof config.pythonPath === 'string' ? config.pythonPath : null,
   })
 
   const speakerService = new SpeakerService({

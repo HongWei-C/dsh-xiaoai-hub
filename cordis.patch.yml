@@ -8,3 +8,5 @@
         sessionIdleTimeout: 1800000
         sessionSweepIntervalMs: 60000
         maxQueue: 20
+        # 可选：登录脚本使用的 Python；不填则自动发现（XIAOAI_PYTHON > venv 环境 > PATH）
+        # pythonPath: 'C:\Python312\python.exe'

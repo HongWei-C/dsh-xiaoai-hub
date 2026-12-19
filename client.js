@@ -15,8 +15,7 @@ window.__ModuleLoader__.load({
     const API = '/api/xiaoai-home'
     const POLL_MS = 1200
     const PANEL_ID = 'xiaoai'
-    const LOGIN_CMD =
-      "& 'D:\\ai\\venv\\Scripts\\python.exe' 'D:\\ai\\DSH_workspace\\DafeiYu\\plugin\\dsh-xiaoai-hub\\bin\\xiaoai_login.py'"
+    const LOGIN_CMD = 'python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py'
 
     function svg(props, children) {
       return h(
