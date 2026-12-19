@@ -1,0 +1,4 @@
+# Python 依赖：仅 bin/xiaoai_login*.py 登录小米账号时使用。
+# 测试环境：Python 3.12.14
+aiohttp==3.14.5
+yarl==1.25.1

@@ -12,6 +12,31 @@
 - **AI 工具**：注册 `xiaoai_ac`、`xiaoai_tv`、`xiaoai_speaker`，agent 可以查询和控制设备。
 - **账号登录**：面板内支持小米扫码登录或账号密码登录，密码不落盘。
 
+## 依赖
+
+目前这是 **DSH 直接加载的源码插件**：没有构建步骤，也没有 `dist` 等生成产物，`index.js` / `client.js` 就是入口，不需要 `npm install`。发给别人后，对方需要准备：
+
+| 依赖 | 要求 | 用途 |
+|---|---|---|
+| DeepSeek Harness | 带 Web UI；当前在 `0.3.0-rc.3` 上验证 | Host/Client 运行时，以及 `webServer`、`credentials`、`tools`、`llm`、`agents` 等内置服务；无需另装其它 DSH 插件 |
+| Node.js | 使用 DSH 自带运行时（测试用 v24.14.0） | Host 与测试；源码只依赖 Node 内置模块，页面用的 React 由 DSH 提供 |
+| Python | Python 3 + `aiohttp` + `yarl`（测试用 3.12.14 / aiohttp 3.14.5 / yarl 1.25.1） | 小米扫码与账号密码登录；`python -m pip install -r requirements.txt` |
+| 系统命令 | `ping`、`arp` | 语音与设备控制的局域网安检 |
+| 小米账号和设备 | 支持的小爱音箱及米家设备 | 云接口登录、读取语音输入、控制设备 |
+| 模型 | DSH 中至少有一个可用的 LLM | 语音意图分类、长回复口播摘要和语音对话 |
+| 网络 | 能通过 HTTPS 访问小米云（`account.xiaomi.com`、`api.io.mi.com`、`api2.mina.mi.com` 等） | 登录、设备清单、输入轮询、控制与播报 |
+
+**必须改的路径**：登录脚本默认使用作者机器上的 `D:\ai\venv\Scripts\python.exe`。别人安装后要把 `XIAOAI_PYTHON` 指向自己的 Python：
+
+```powershell
+# Windows PowerShell
+$env:XIAOAI_PYTHON = 'C:\Python312\python.exe'
+# Linux / macOS
+export XIAOAI_PYTHON=/path/to/python3
+```
+
+`vendor/miservice`（MiService 3.0.1，已做本地兼容补丁）已经随仓库附带，不需要单独 pip 安装；图标依赖见 [LICENSE-MDI.txt](icons/LICENSE-MDI.txt)。
+
 ## 快速开始
 
 准备：可运行的 DSH（带 Web UI）；一台支持的米家小爱音箱；一个带 `aiohttp` 的 Python 环境（默认取 `D:\ai\venv\Scripts\python.exe`，可用 `XIAOAI_PYTHON` 指定）。
