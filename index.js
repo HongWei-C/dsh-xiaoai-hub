@@ -386,6 +386,8 @@ export function apply(ctx, config = {}) {
   }
 
   async function actDevice(id, action, args = {}) {
+    const gate = await ensureLocalDeviceControl()
+    if (!gate.ok) return gate
     const device = deviceStore.getDevice(id)
     if (!device) return { ok: false, error: '找不到这个设备' }
     if (action === 'refresh') {
@@ -486,10 +488,40 @@ export function apply(ctx, config = {}) {
     return await speakerService.stopSpeaking(device)
   }
 
+  let deviceLanCache = { at: 0, result: { ok: false, error: '尚未检查局域网安全门' } }
+  async function ensureLocalDeviceControl() {
+    const now = Date.now()
+    if (now - deviceLanCache.at < 5000) return deviceLanCache.result
+    let speakers = []
+    try { speakers = deviceStore.listByKind('speaker') || [] } catch { speakers = [] }
+    let reason = '未发现可用于确认本机位置的小爱音箱'
+    for (const speaker of speakers) {
+      const did = String(speaker && (speaker.did || speaker.id) || '')
+      if (!did) continue
+      try {
+        const check = await lanGuard.check(did)
+        if (check.ok) {
+          deviceLanCache = { at: Date.now(), result: { ok: true } }
+          return deviceLanCache.result
+        }
+        reason = check.reason || reason
+      } catch (error) {
+        reason = String((error && error.message) || error).slice(0, 160)
+      }
+    }
+    const result = {
+      ok: false,
+      error: '局域网安全门未通过：本机不在小爱音箱所在的局域网，已拒绝 AI 设备操作（' + reason + '）',
+    }
+    deviceLanCache = { at: Date.now(), result }
+    console.warn('[dsh-xiaoai-hub] 设备控制局域网安检未通过：' + reason)
+    return result
+  }
+
   registerDeviceTools(ctx, deviceStore, actDevice, async (kind) => {
     // AI 查询音响状态时也按需拉一次；不恢复常驻轮询。
     if (kind === 'speaker') await speakerService.refreshAll({ force: false })
-  })
+  }, console, ensureLocalDeviceControl)
 
   // 把之前终端脚本留下的 mi.token 迁进 credentials（如果有的话）。
   if (credentials) {

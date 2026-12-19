@@ -73,6 +73,30 @@ test('每种设备类型注册独立 DSH 工具，并能通过同一控制入口
     // 摄像头是未分类，不在任何类型工具里
     const noSuch = await speaker.execute({ action: 'status', device: '摄像头' })
     assert.equal(noSuch.ok, false)
+
+    // AI 设备工具同样必须先通过局域网安全门；查/写都被拦下，不执行状态变更。
+    const denied = new Map()
+    const blockedCalls = []
+    const deniedCtx = {
+      get(name) {
+        if (name !== 'tools') return undefined
+        return { register(def) { denied.set(def.name, def); return () => denied.delete(def.name) } }
+      },
+      effect(fn) { fn() },
+    }
+    registerDeviceTools(deniedCtx, store, null, null, { warn() {} }, async (input) => {
+      blockedCalls.push(input.action)
+      return { ok: false, error: '局域网安全门未通过：测试拒绝' }
+    })
+    const deniedAc = denied.get('xiaoai_ac')
+    const deniedList = await deniedAc.execute({ action: 'list' })
+    assert.equal(deniedList.ok, false)
+    assert.match(deniedList.error, /局域网安全门未通过/)
+    const tempBefore = store.getDevice('ac1').state.temperature
+    const deniedSet = await deniedAc.execute({ action: 'set_temperature', device: 'ac1', temperature: 16 })
+    assert.equal(deniedSet.ok, false)
+    assert.equal(store.getDevice('ac1').state.temperature, tempBefore)
+    assert.deepEqual(blockedCalls, ['list', 'set_temperature'])
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

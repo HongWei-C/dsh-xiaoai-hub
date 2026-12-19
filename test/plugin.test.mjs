@@ -134,7 +134,7 @@ test('Host 插件：注册路由、状态接口、演示设备操作与输入轮
     assert.equal(resDeviceRefresh.status, 400)
     assert.match(JSON.parse(resDeviceRefresh.body).error, /尚未登录/)
 
-    // 演示设备操作：开关空调
+    // 测试环境没有凭据、无法确认本机在小爱音箱所在局域网：设备控制先被局域网门拒绝，不改状态。
     const reqAct = makeReq({
       method: 'POST',
       url: '/api/xiaoai-home/devices/action',
@@ -144,13 +144,14 @@ test('Host 插件：注册路由、状态接口、演示设备操作与输入轮
     const resAct = makeRes()
     route.handler(reqAct, resAct)
     await resAct.done
-    assert.equal(resAct.status, 200)
+    assert.equal(resAct.status, 400)
     const acted = JSON.parse(resAct.body)
-    assert.equal(acted.ok, true)
+    assert.equal(acted.ok, false)
+    assert.match(acted.error, /局域网安全门未通过/)
     const ac = acted.state.devices.devices.find((d) => d.id === 'ac1')
-    assert.equal(ac.state.power, true)
+    assert.equal(ac.state.power, false)
     const onDisk = JSON.parse(await readFile(join(dir, 'devices.json'), 'utf8'))
-    assert.equal(onDisk.states.ac1.state.power, true)
+    assert.notEqual(onDisk.states?.ac1?.state?.power, true)
 
     // 手动改类别：摄像头 -> 电视
     const reqKind = makeReq({
