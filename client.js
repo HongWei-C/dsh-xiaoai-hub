@@ -1955,6 +1955,8 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'xiaoai-wake-example' }, '停止任务示例：对小爱说「小爱同学，' + (settings.wakeWord || '思考') + ' ' + (settings.stopTaskWord || '停止任务') + '」'),
         h('div', { className: 'xiaoai-settings-hint' }, '功能：取消当前正在执行的任务、停止当前播报并回复「已停止当前任务。」；不会删除会话，也不影响其它排队语音。'),
+        h('div', { className: 'xiaoai-wake-example' }, '新开对话示例：对小爱说「小爱同学，' + (settings.wakeWord || '思考') + ' 开个新对话」'),
+        h('div', { className: 'xiaoai-settings-hint' }, '功能：语音意图识别到明确要求新开对话、重置/清空上下文或归档当前对话时，归档这台音箱的旧对话并立即新建一个空对话；只是换话题不会触发，其它音箱不受影响。'),
         h(
           'form',
           { className: 'xiaoai-workspace-form', onSubmit: saveConfirmWords },

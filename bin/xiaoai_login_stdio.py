@@ -35,19 +35,6 @@ def emit(payload: dict) -> None:
     sys.stdout.flush()
 
 
-def classify_login_failure(err: str, otp_requested: bool) -> tuple[str, str]:
-    """把小米登录错误映射成面向用户的提示，避免把 70016「登录验证失败」误报成验证码错误。"""
-    text = str(err or "")
-    lower = text.lower()
-    if "rate" in lower or "70022" in text:
-        return "rate_limited", "小米登录触发了频率限制，请稍后再试。"
-    if otp_requested and ("otp verification failed" in lower or "验证码" in text):
-        return "otp_failed", "验证码不正确或验证已过期，请重试。"
-    if "70016" in text or "login auth failed" in lower:
-        return "login_failed", "账号或密码不正确，或小米要求先完成安全验证。请检查后重试。"
-    return "login_failed", "登录失败：请检查账号、密码，或按小米提示完成安全验证。"
-
-
 async def read_message() -> dict | None:
     line = await asyncio.to_thread(sys.stdin.readline)
     if not line:
@@ -101,10 +88,15 @@ async def main(token_path: Path) -> int:
             ok = await account.login("micoapi")
             if not ok:
                 err = str(getattr(account, "_login_error", "") or "")
-                # 小米密码错误(code 70016)的原始 desc 是「登录验证失败」，不是验证码错误。
-                # 只有确实进入过 OTP 回调，且错误来自 OTP 验证步骤，才提示验证码问题。
-                code, message = classify_login_failure(err, otp_requested)
-                emit({"type": "error", "code": code, "message": message})
+                # 原始失败信息只经本机 stdout 管道交给 Host 归类（lib/login-errors.js）；
+                # Host 只把固定的提示文字放进页面状态，不透传这里可能带账号信息的原始异常。
+                emit({
+                    "type": "error",
+                    "code": "login_failed_raw",
+                    "message": "登录失败，请重试。",
+                    "rawError": err,
+                    "otpRequested": otp_requested,
+                })
                 return 1
 
             emit({"type": "progress", "stage": "xiaomiio"})

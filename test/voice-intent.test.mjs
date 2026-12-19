@@ -20,6 +20,8 @@ test('语音意图解析：只允许白名单内写动作，set_temperature/set_
   assert.match(prompt.system, /route="work"/)
   assert.match(prompt.system, /所在房间：客厅/)
   assert.match(prompt.system, /多个控制指令/)
+  assert.match(prompt.system, /route="new_session"/)
+  assert.match(prompt.system, /归档当前对话/)
 
   const ok = parseIntentResponse(JSON.stringify({
     route: 'device',
@@ -45,6 +47,9 @@ test('语音意图解析：只允许白名单内写动作，set_temperature/set_
   }
   assert.deepEqual(parseIntentResponse('{"route":"work"}', devices), { route: 'work' })
   assert.deepEqual(parseIntentResponse('{"route":"reply","message":"你想控制哪台空调？"}', devices), { route: 'reply', message: '你想控制哪台空调？' })
+  assert.deepEqual(parseIntentResponse('{"route":"new_session"}', devices), { route: 'new_session' })
+  assert.deepEqual(parseIntentResponse('{"route":"new_session","message":"忽略这个"}', devices), { route: 'new_session' })
+  assert.equal(parseIntentResponse('{"route":"new"}', devices).route, 'work', '未知路由仍需退回 work')
 
   // 一句话多个控制动作按顺序保留；省略房间时若当前房间有唯一同类设备，纠正到当前房间。
   const rooms = [...devices, { id: 'bed-ac', name: '卧室空调', kind: 'ac', room: '卧室', state: {} }]
@@ -82,6 +87,21 @@ test('意图分类走默认 DSH 模型一次性调用；LLM 异常/非法输出�
   assert.equal(captured.temperature, 0)
   assert.match(captured.messages[0].content[0].text, /打开客厅空调/)
   assert.match(captured.system, /所在房间：客厅/)
+
+  const reset = await classifyVoiceIntent({
+    text: '把这段对话归档，我们开个新对话',
+    store,
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'text-delta', text: '{"route":"new_session"}' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+    defaultSelection: { provider: 'deepseek-account', model: 'deepseek-flash' },
+  })
+  assert.equal(reset.route, 'new_session')
 
   const failed = await classifyVoiceIntent({
     text: '帮我安排明天的会议',

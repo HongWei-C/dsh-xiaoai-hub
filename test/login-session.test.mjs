@@ -1,14 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { XiaomiLoginSession } from '../lib/login-session.js'
-import { resolvePythonExecutable } from '../lib/python-runtime.js'
+import { classifyLoginFailure } from '../lib/login-errors.js'
+import { createFakeChildProcess } from './fake-child-process.js'
 
-const python = resolvePythonExecutable()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function waitFor(fn, timeout = 8000) {
   const start = Date.now()
@@ -20,79 +18,115 @@ async function waitFor(fn, timeout = 8000) {
   throw new Error('timed out waiting for condition')
 }
 
-test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和状态不带密码', { skip: !python }, async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-login-test-'))
-  const fake = join(dir, 'fake_login_stdio.py')
-  await writeFile(fake, [
-    'import sys, json',
-    'def emit(o):',
-    '    print(json.dumps(o), flush=True)',
-    'msg = json.loads(sys.stdin.readline())',
-    'if msg.get("username") != "demo" or msg.get("password") != "s3cret!":',
-    '    emit({"type":"error","message":"登录失败"}); raise SystemExit(1)',
-    'emit({"type":"progress","stage":"authenticating"})',
-    'emit({"type":"otp_required","method":"Phone"})',
-    'answer = json.loads(sys.stdin.readline())',
-    'if answer.get("code") == "123456":',
-    '    emit({"type":"done","speakers":2,"devices":10,"rooms":2})',
-    'else:',
-    '    emit({"type":"error","message":"验证码不正确，请重试。"}); raise SystemExit(1)',
-  ].join('\n'), 'utf8')
-
-  let saved = 0
-  let savedUsername = ''
-  const session = new XiaomiLoginSession({
-    tokenPath: join(dir, 'mi.token'),
-    scriptPath: fake,
-    onTokenReady: async (info) => { saved += 1; savedUsername = info && info.username },
-    timeoutMs: 20000,
+/** 进程内假登录脚本：模拟旧 fake_login_stdio.py 的 JSON-lines 协议，不需要真 Python。 */
+function fakeLoginSpawn() {
+  return (command, args, options) => createFakeChildProcess({
+    onInput(message, child) {
+      if (message.type === 'credentials') {
+        if (message.username !== 'demo' || message.password !== 's3cret!') {
+          child.emitMessage({ type: 'error', message: '登录失败' })
+          return
+        }
+        child.emitMessage({ type: 'progress', stage: 'authenticating' })
+        child.emitMessage({ type: 'otp_required', method: 'Phone' })
+        return
+      }
+      if (message.type === 'otp') {
+        if (message.code === '123456') child.emitMessage({ type: 'done', speakers: 2, devices: 10, rooms: 2 })
+        else child.emitMessage({ type: 'error', message: '验证码不正确，请重试。' })
+      }
+    },
   })
-  try {
-    const started = session.start('demo', 's3cret!')
-    assert.equal(started.phase, 'working')
-    assert.equal(JSON.stringify(session.snapshot()).includes('s3cret!'), false)
-    assert.equal(JSON.stringify(session.snapshot()).includes('demo"'), false)
-    await waitFor(() => session.snapshot().phase === 'otp_required')
-    assert.equal(session.snapshot().method, 'Phone')
-    assert.equal(JSON.stringify(session.snapshot()).includes('s3cret!'), false)
-    session.submitOtp('123456')
-    await waitFor(() => session.snapshot().phase === 'done')
-    assert.equal(saved, 1)
-    assert.equal(savedUsername, 'demo')
-    assert.deepEqual(session.snapshot().summary, { speakers: 2, devices: 10, rooms: 2 })
-    assert.equal(session.snapshot().message, null)
+}
 
-    // 错误密码走 error 状态，不把密码带进状态
-    const again = session.start('demo', 'wrong-pass')
-    assert.equal(again.phase, 'working')
-    await waitFor(() => session.snapshot().phase === 'error')
-    assert.equal(session.snapshot().message, '登录失败')
-    assert.equal(JSON.stringify(session.snapshot()).includes('wrong-pass'), false)
+test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和状态不带密码', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-login-test-'))
+  try {
+    let saved = 0
+    let savedUsername = ''
+    const spawnCalls = []
+    const scriptPath = join(dir, 'fake_login_stdio.py')
+    const tokenPath = join(dir, 'mi.token')
+    const spawnProcess = (command, args, options) => {
+      spawnCalls.push({ command, args, options })
+      return fakeLoginSpawn()(command, args, options)
+    }
+    const session = new XiaomiLoginSession({
+      tokenPath,
+      scriptPath,
+      pythonPath: 'fake-python',
+      spawnProcess,
+      onTokenReady: async (info) => { saved += 1; savedUsername = info && info.username },
+      timeoutMs: 20000,
+    })
+    try {
+      const started = session.start('demo', 's3cret!')
+      assert.equal(started.phase, 'working')
+      assert.equal(JSON.stringify(session.snapshot()).includes('s3cret!'), false)
+      assert.equal(JSON.stringify(session.snapshot()).includes('demo"'), false)
+      await waitFor(() => session.snapshot().phase === 'otp_required')
+      assert.equal(session.snapshot().method, 'Phone')
+      assert.equal(JSON.stringify(session.snapshot()).includes('s3cret!'), false)
+      session.submitOtp('123456')
+      await waitFor(() => session.snapshot().phase === 'done')
+      assert.equal(saved, 1)
+      assert.equal(savedUsername, 'demo')
+      assert.deepEqual(session.snapshot().summary, { speakers: 2, devices: 10, rooms: 2 })
+      assert.equal(session.snapshot().message, null)
+
+      // 错误密码走 error 状态，不把密码带进状态
+      const again = session.start('demo', 'wrong-pass')
+      assert.equal(again.phase, 'working')
+      await waitFor(() => session.snapshot().phase === 'error')
+      assert.equal(session.snapshot().message, '登录失败')
+      assert.equal(JSON.stringify(session.snapshot()).includes('wrong-pass'), false)
+      assert.equal(spawnCalls.length, 2)
+      assert.equal(spawnCalls[0].command, 'fake-python')
+      assert.deepEqual(spawnCalls[0].args, ['-u', scriptPath, '--token', tokenPath])
+      assert.equal(spawnCalls[0].options.stdio[0], 'pipe')
+    } finally {
+      session.dispose()
+    }
   } finally {
-    session.dispose()
     await rm(dir, { recursive: true, force: true })
   }
 })
 
-test('密码错误 70016「登录验证失败」不误报成验证码错误', { skip: !python }, () => {
-  const source = fileURLToPath(new URL('../bin/xiaoai_login_stdio.py', import.meta.url))
-  const code = [
-    'import importlib.util, json, sys',
-    'spec = importlib.util.spec_from_file_location("login_stdio", sys.argv[1])',
-    'm = importlib.util.module_from_spec(spec)',
-    'spec.loader.exec_module(m)',
-    'wrong = "Login auth failed: {\'code\': 70016, \'desc\': \'登录验证失败\'}"',
-    'out = [m.classify_login_failure(wrong, False), m.classify_login_failure(wrong, True), m.classify_login_failure("OTP verification failed, no location", True)]',
-    'print(json.dumps(out, ensure_ascii=False))',
-  ].join('\n')
-  const output = execFileSync(python, ['-X', 'utf8', '-c', code, source], {
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' },
+test('密码错误 70016「登录验证失败」不误报成验证码错误', async () => {
+  const wrong = "Login auth failed: {'code': 70016, 'desc': '登录验证失败'}"
+  const authFailed = classifyLoginFailure(wrong, false)
+  assert.equal(authFailed.code, 'login_failed')
+  assert.match(authFailed.message, /账号或密码不正确/)
+  assert.doesNotMatch(authFailed.message, /验证码/)
+  assert.equal(classifyLoginFailure(wrong, true).code, 'login_failed', '已进入过 OTP 流程也不能把密码错误说成验证码错误')
+  assert.equal(classifyLoginFailure('OTP verification failed, no location', true).code, 'otp_failed')
+  assert.equal(classifyLoginFailure('too many requests: rate limited', false).code, 'rate_limited')
+
+  // Host 收到 Python 的原始失败事件后负责归类，状态快照只保留固定提示文字。
+  const session = new XiaomiLoginSession({
+    tokenPath: 'unused-token-path',
+    pythonPath: 'fake-python',
+    spawnProcess: () => createFakeChildProcess({
+      onInput(message, child) {
+        if (message.type === 'credentials') {
+          child.emitMessage({
+            type: 'error',
+            code: 'login_failed_raw',
+            message: '登录失败，请重试。',
+            rawError: wrong,
+            otpRequested: true,
+          })
+        }
+      },
+    }),
   })
-  const [[code1, message1], [code2], [code3]] = JSON.parse(output)
-  assert.equal(code1, 'login_failed')
-  assert.match(message1, /账号或密码不正确/)
-  assert.doesNotMatch(message1, /验证码/)
-  assert.equal(code2, 'login_failed')
-  assert.equal(code3, 'otp_failed')
+  try {
+    session.start('demo', 'wrong-pass')
+    await waitFor(() => session.snapshot().phase === 'error')
+    assert.match(session.snapshot().message, /账号或密码不正确/)
+    assert.doesNotMatch(session.snapshot().message, /验证码/)
+    assert.equal(JSON.stringify(session.snapshot()).includes('70016'), false, '原始失败文本不进入状态')
+  } finally {
+    session.dispose()
+  }
 })

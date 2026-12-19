@@ -205,6 +205,49 @@ test('音箱语音会话：共享工作区、每音箱独立 session、持久恢
   }
 })
 
+test('长任务运行超过闲置阈值也不会被 sweep 中途回收，任务结束后才可回收', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-idle-active-'))
+  const workspace = join(dir, 'workspace')
+  mkdirSync(workspace, { recursive: true })
+  try {
+    const agents = new FakeAgents({ autoFinish: false })
+    let clock = 10000
+    const bridge = new SpeakerSessionBridge({
+      file: join(dir, 'speaker-sessions.json'),
+      workspace,
+      getAgents: () => agents,
+      idleTimeoutMs: 1000,
+      sweepIntervalMs: 0,
+      progressIntervalMs: 0,
+      now: () => clock,
+      logger: { info() {}, warn() {} },
+      classifyIntent: async () => ({ route: 'work' }),
+    })
+    const event = { speakerKey: 'aaaa000000000001', speaker: { name: '小爱A', hardware: 'LX06' } }
+    assert.equal(bridge.enqueue({ ...event, text: '思考 做一个超过半小时的任务' }), true)
+    await waitFor(() => agents.live.size === 1)
+    const agent = [...agents.live.values()][0]
+    await waitFor(() => agent.messages.length === 1)
+
+    clock += 60 * 60 * 1000
+    assert.equal(bridge.sweep(), 0, '有进行中任务的音箱不算闲置')
+    assert.equal(bridge.snapshot().liveCount, 1)
+    assert.equal(agent.cancelCount, 0)
+    assert.equal(agents.disposed.length, 0)
+
+    agent.finish()
+    await bridge.flush()
+    clock += 1001
+    assert.equal(bridge.sweep(), 1, '任务结束并闲置超过阈值后才回收')
+    assert.equal(bridge.snapshot().liveCount, 0)
+    assert.equal(agent.cancelCount, 1)
+    assert.equal(agents.disposed.length, 1)
+    await bridge.disposeAll()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('同一音箱的多条语音按顺序逐条执行，不并发打断当前 turn', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'xiaoai-speaker-queue-'))
   const workspace = join(dir, 'workspace')
@@ -497,6 +540,183 @@ test('工作类语音进原 session，结束后取助手回复并按对应音箱
     assert.deepEqual(spoken[0], { speakerKey: a.speakerKey, text: '计算完成，答案是 42。' })
     assert.equal(bridge.snapshot().workReplies, 2)
     assert.equal(bridge.snapshot().spoken, 1)
+    await bridge.disposeAll()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('语音意图 new_session：归档旧对话并立即创建空的新会话，后续工作进入新会话', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-voice-new-session-'))
+  const workspace = join(dir, 'workspace')
+  mkdirSync(workspace, { recursive: true })
+  try {
+    const agents = new FakeAgents({ replyText: '好的。' })
+    const archived = []
+    const attached = []
+    const spoken = []
+    let tts = true
+    const ws = { id: 'w1', path: workspace, async attachSession(id) { attached.push(id) } }
+    const registry = {
+      async resolveByPath(p) { return p === workspace ? ws : undefined },
+      async archiveSession(id, options) { archived.push({ id, options }) },
+    }
+    const bridge = new SpeakerSessionBridge({
+      file: join(dir, 'speaker-sessions.json'),
+      workspace,
+      getAgents: () => agents,
+      getWorkspaceRegistry: () => registry,
+      idleTimeoutMs: 0,
+      sweepIntervalMs: 0,
+      logger: { info() {}, warn() {} },
+      classifyIntent: async ({ text }) => (/新对话|归档/.test(text) ? { route: 'new_session' } : { route: 'work' }),
+      isTtsEnabled: () => tts,
+      speak: async ({ text }) => { spoken.push(text); return { ok: true } },
+    })
+    const event = { speakerKey: 'aaaa000000000001', speaker: { name: '小爱A', hardware: 'LX06' } }
+    bridge.enqueue({ ...event, text: '思考 第一问' })
+    await bridge.flush()
+    const firstSession = bridge.snapshot().sessions[0].sessionId
+    const oldAgent = agents.live.get(firstSession)
+    assert.equal(oldAgent.messages.length, 1)
+    assert.equal(agents.created.length, 1)
+
+    bridge.enqueue({ ...event, text: '思考 把当前对话归档，开个新对话' })
+    await bridge.flush()
+    assert.deepEqual(archived, [{ id: firstSession, options: { stopActivity: true } }], '归档旧 session，并要求停止仍在运行的旧活动')
+    assert.equal(oldAgent.messages.length, 1, '新开对话的语音本身不进入旧会话')
+    assert.ok(agents.disposed.includes(firstSession), '旧 live agent 被卸下')
+    assert.equal(agents.created.length, 2, '归档后立即创建了一个新的空 session')
+    const newSession = bridge.snapshot().sessions[0].sessionId
+    assert.notEqual(newSession, firstSession)
+    assert.equal(bridge.snapshot().sessions.length, 1, '这台音箱的映射只保留新会话')
+    assert.equal(bridge.snapshot().sessions[0].live, true)
+    assert.ok(attached.includes(newSession), '新会话挂到当前工作区')
+    const newAgent = agents.live.get(newSession)
+    assert.equal(newAgent.messages.length, 0, '新对话一开始是空的，不继承旧上下文')
+    assert.equal(spoken.at(-1), '旧对话已归档，新对话已开始，请说吧。')
+
+    bridge.enqueue({ ...event, text: '思考 第二问' })
+    await bridge.flush()
+    assert.equal(newAgent.messages.length, 1)
+    assert.deepEqual(newAgent.messages[0].content, [{ type: 'text', text: '第二问' }])
+    assert.equal(oldAgent.messages.length, 1, '后续工作不再进入已归档的旧会话')
+    const onDisk = JSON.parse(readFileSync(join(dir, 'speaker-sessions.json'), 'utf8'))
+    assert.equal(onDisk.sessions[event.speakerKey].sessionId, newSession)
+    assert.equal(bridge.snapshot().newSessionCommands, 1)
+    assert.equal(bridge.snapshot().archivedSessions, 1)
+
+    const beforeSpoken = spoken.length
+    tts = false
+    bridge.enqueue({ ...event, text: '思考 再开一个新对话' })
+    await bridge.flush()
+    assert.equal(agents.created.length, 3, '播报关闭时也照样归档旧对话并新建')
+    assert.equal(archived.length, 2)
+    assert.equal(spoken.length, beforeSpoken, '播报关闭只是不朗读确认语')
+    await bridge.disposeAll()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('语音意图 new_session：归档失败时保留旧对话原样，不创建新会话', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-voice-new-session-fail-'))
+  const workspace = join(dir, 'workspace')
+  mkdirSync(workspace, { recursive: true })
+  try {
+    const agents = new FakeAgents({ replyText: '好的。' })
+    const spoken = []
+    let archiveAttempts = 0
+    const registry = {
+      async resolveByPath() { return undefined },
+      async archiveSession() {
+        archiveAttempts += 1
+        throw new Error('disk full')
+      },
+    }
+    const bridge = new SpeakerSessionBridge({
+      file: join(dir, 'speaker-sessions.json'),
+      workspace,
+      getAgents: () => agents,
+      getWorkspaceRegistry: () => registry,
+      idleTimeoutMs: 0,
+      sweepIntervalMs: 0,
+      logger: { info() {}, warn() {} },
+      classifyIntent: async ({ text }) => (/新对话|归档/.test(text) ? { route: 'new_session' } : { route: 'work' }),
+      isTtsEnabled: () => true,
+      speak: async ({ text }) => { spoken.push(text); return { ok: true } },
+    })
+    const event = { speakerKey: 'aaaa000000000001', speaker: { name: '小爱A', hardware: 'LX06' } }
+    bridge.enqueue({ ...event, text: '思考 旧对话里的问题' })
+    await bridge.flush()
+    const sessionId = bridge.snapshot().sessions[0].sessionId
+    const agent = agents.live.get(sessionId)
+
+    bridge.enqueue({ ...event, text: '思考 归档旧对话并开个新对话' })
+    await bridge.flush()
+    assert.equal(archiveAttempts, 1)
+    assert.equal(agents.created.length, 1, '归档失败不能先建新会话')
+    assert.equal(agents.disposed.length, 0)
+    assert.equal(bridge.snapshot().sessions.length, 1)
+    assert.equal(bridge.snapshot().sessions[0].sessionId, sessionId)
+    assert.equal(bridge.snapshot().sessions[0].live, true)
+    assert.equal(spoken.at(-1), '归档旧对话失败，旧对话没有改动，请稍后再试。')
+    assert.equal(bridge.snapshot().archivedSessions, 0)
+    assert.match(bridge.snapshot().lastError, /disk full/)
+
+    bridge.enqueue({ ...event, text: '思考 继续原来的问题' })
+    await bridge.flush()
+    assert.equal(agent.messages.length, 2, '归档失败后原对话仍可继续使用')
+    await bridge.disposeAll()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('语音意图 new_session：旧 session 已不存在时也能清掉旧映射并新开对话', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-voice-new-session-missing-'))
+  const workspace = join(dir, 'workspace')
+  mkdirSync(workspace, { recursive: true })
+  try {
+    const agents = new FakeAgents({ replyText: '好的。' })
+    const spoken = []
+    let archiveAttempts = 0
+    const registry = {
+      async resolveByPath() { return undefined },
+      async archiveSession() {
+        archiveAttempts += 1
+        const error = new Error('unknown session')
+        error.name = 'WorkspaceUnknownSessionError'
+        throw error
+      },
+    }
+    const bridge = new SpeakerSessionBridge({
+      file: join(dir, 'speaker-sessions.json'),
+      workspace,
+      getAgents: () => agents,
+      getWorkspaceRegistry: () => registry,
+      idleTimeoutMs: 0,
+      sweepIntervalMs: 0,
+      logger: { info() {}, warn() {} },
+      classifyIntent: async ({ text }) => (/新对话|归档/.test(text) ? { route: 'new_session' } : { route: 'work' }),
+      isTtsEnabled: () => true,
+      speak: async ({ text }) => { spoken.push(text); return { ok: true } },
+    })
+    const event = { speakerKey: 'aaaa000000000001', speaker: { name: '小爱A', hardware: 'LX06' } }
+    bridge.enqueue({ ...event, text: '思考 第一问' })
+    await bridge.flush()
+    const firstSession = bridge.snapshot().sessions[0].sessionId
+    agents.live.delete(firstSession)
+    agents.persisted.delete(firstSession)
+
+    bridge.enqueue({ ...event, text: '思考 开个新对话' })
+    await bridge.flush()
+    assert.equal(archiveAttempts, 1)
+    const next = bridge.snapshot().sessions[0].sessionId
+    assert.notEqual(next, firstSession)
+    assert.equal(agents.created.length, 2)
+    assert.equal(spoken.at(-1), '旧对话已不存在，已开始新对话，请说吧。')
+    assert.equal(bridge.snapshot().archivedSessions, 0, '缺失的旧 session 不算已归档')
     await bridge.disposeAll()
   } finally {
     await rm(dir, { recursive: true, force: true })
