@@ -1,0 +1,44 @@
+{
+  "name": "dsh-xiaoai-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "小爱中枢：把小米小爱音箱的语音接入 DeepSeek Harness 会话，并通过面板查看与控制米家设备。",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HongWei-C/dsh-xiaoai-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HongWei-C/dsh-xiaoai-hub/issues"
+  },
+  "homepage": "https://github.com/HongWei-C/dsh-xiaoai-hub#readme",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icons/plugin.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "bin",
+    "vendor",
+    "locale/*.json",
+    "icons",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "license": "MIT"
+}

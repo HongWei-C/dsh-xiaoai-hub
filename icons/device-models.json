@@ -1,0 +1,15 @@
+{
+  "source": "Material Design Icons (Pictogrammers) via Iconify API",
+  "license": "Apache-2.0",
+  "mapping": {
+    "miir.aircondition.ir02": "mdi:air-conditioner",
+    "miir.tv.ir01": "mdi:television",
+    "xiaomi.wifispeaker.lx06": "mdi:speaker",
+    "xiaomi.wifispeaker.l05c": "mdi:speaker",
+    "chuangmi.camera.051a01": "mdi:cctv",
+    "zimi.mosq.v2": "mdi:bug",
+    "mijia.watch.n62": "mdi:watch",
+    "xiaomi.magic_touch.yb01": "mdi:vibrate",
+    "mphone.phone.online": "mdi:cellphone"
+  }
+}

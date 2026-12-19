@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { VoiceSettingsStore } from '../lib/voice-settings.js'
+
+test('语音设置持久化：共享工作区 + 每音箱独立允许/禁止开关', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xiaoai-voice-settings-'))
+  try {
+    const file = join(dir, 'voice-settings.json')
+    const keyA = '0123456789abcdef'
+    const keyB = 'fedcba9876543210'
+    const first = new VoiceSettingsStore({ file, defaultWorkspace: 'D:\\default-ws', logger: { warn() {} } })
+    assert.equal(first.workspace, 'D:\\default-ws')
+    assert.equal(first.wakeWord, '思考')
+    assert.equal(first.stopWord, '停止任务播报')
+    assert.equal(first.stopTaskWord, '停止任务')
+    assert.ok(first.confirmWords.includes('确定'))
+    assert.ok(first.cancelWords.includes('取消'))
+    assert.equal(first.taskBroadcastTimeoutMinutes, 10)
+    assert.equal(first.voiceModel, null)
+    assert.equal(first.voicePrompt, '')
+    assert.equal(first.isEnabled(keyA), true)
+    assert.equal(first.isEnabled(keyB), true)
+    assert.equal(first.isTtsEnabled(keyA), false)
+
+    first.setWorkspace('D:\\shared-ws')
+    first.setWakeWord(' 助手 ')
+    first.setStopWord(' 别说 ')
+    first.setStopTaskWord(' 别做了 ')
+    first.setConfirmWords([' 好的 ', '确定', '好的'])
+    first.setCancelWords(' 取消，不用了 ')
+    first.setTaskBroadcastTimeoutMinutes(5)
+    first.setVoiceModel({ provider: 'deepseek-account', model: 'deepseek-chat' })
+    first.setVoicePrompt(' 请用简短口语回答。 ')
+    first.setSpeakerEnabled(keyA, false)
+    first.setSpeakerTtsEnabled(keyA, true)
+    assert.equal(first.isEnabled(keyA), false)
+    assert.equal(first.isEnabled(keyB), true, '一台禁止不影响另一台')
+    assert.equal(first.isTtsEnabled(keyA), true)
+    assert.equal(first.isTtsEnabled(keyB), false)
+
+    const again = new VoiceSettingsStore({ file, defaultWorkspace: 'D:\\default-ws', logger: { warn() {} } })
+    assert.equal(again.workspace, 'D:\\shared-ws')
+    assert.equal(again.wakeWord, '助手')
+    assert.equal(again.stopWord, '别说')
+    assert.equal(again.stopTaskWord, '别做了')
+    assert.deepEqual(again.confirmWords, ['好的', '确定'])
+    assert.deepEqual(again.cancelWords, ['取消', '不用了'])
+    assert.equal(again.taskBroadcastTimeoutMinutes, 5)
+    assert.deepEqual(again.voiceModel, { provider: 'deepseek-account', model: 'deepseek-chat' })
+    assert.equal(again.voicePrompt, '请用简短口语回答。')
+    assert.equal(again.isEnabled(keyA), false)
+    assert.equal(again.isEnabled(keyB), true)
+    assert.equal(again.isTtsEnabled(keyA), true)
+    assert.equal(again.isTtsEnabled(keyB), false)
+    assert.equal(again.snapshot().speakers[keyA], false)
+    assert.equal(again.snapshot().speakers[keyB], undefined)
+    assert.equal(again.snapshot().ttsSpeakers[keyA], true)
+    assert.equal(again.snapshot().ttsSpeakers[keyB], undefined)
+
+    again.setSpeakerEnabled(keyA, true)
+    assert.equal(again.isEnabled(keyA), true)
+    assert.throws(() => again.setSpeakerEnabled('not-a-key', false), /无效的音箱标识/)
+    assert.throws(() => again.setWorkspace('   '), /工作区路径为空/)
+    assert.throws(() => again.setWakeWord('   '), /唤醒词不能为空/)
+    assert.throws(() => again.setStopWord('   '), /终止播报词不能为空/)
+    assert.throws(() => again.setStopWord('别做了'), /不能与停止任务词相同/)
+    assert.throws(() => again.setStopTaskWord(''), /停止任务词不能为空/)
+    assert.throws(() => again.setConfirmWords('不用了'), /确认词不能与取消词相同/)
+    assert.throws(() => again.setCancelWords('确定'), /确认词不能与取消词相同/)
+    assert.throws(() => again.setTaskBroadcastTimeoutMinutes(0), /任务播报时限需为/)
+    assert.throws(() => again.setTaskBroadcastTimeoutMinutes(1.5), /任务播报时限需为/)
+    assert.throws(() => again.setTaskBroadcastTimeoutMinutes(1441), /任务播报时限需为/)
+    assert.throws(() => again.setVoiceModel({ provider: '', model: 'x' }), /语音模型/)
+    again.setVoiceModel(null)
+    again.setVoicePrompt('')
+    assert.equal(again.voiceModel, null)
+    assert.equal(again.voicePrompt, '')
+    assert.equal(again.snapshot().stopWord, '别说')
+    assert.equal(again.snapshot().taskBroadcastTimeoutMinutes, 5)
+    again.setWakeWord('  唤醒  ')
+    assert.equal(again.wakeWord, '唤醒')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

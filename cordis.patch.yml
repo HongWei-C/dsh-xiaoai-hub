@@ -1,0 +1,10 @@
+# dsh-xiaoai-hub —— 小爱中枢 bundle 挂载声明
+- insert:
+    - id: dsh-xiaoai-hub
+      name: dsh-xiaoai-hub
+      config:
+        # 所有小爱音箱的 DSH 对话共用一个工作区；不写 workspace 时默认用插件所在工作区，也可改成绝对路径或相对工作区的路径
+        # 空闲超过 30 分钟就卸下 live 对话（映射与磁盘对话保留，下次语音会恢复）
+        sessionIdleTimeout: 1800000
+        sessionSweepIntervalMs: 60000
+        maxQueue: 20

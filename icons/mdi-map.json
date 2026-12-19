@@ -1,0 +1,12 @@
+{
+  "source": "Material Design Icons (Pictogrammers) via Iconify API",
+  "license": "Apache-2.0",
+  "url": "https://pictogrammers.com/library/mdi/",
+  "mapping": {
+    "ac": "mdi:air-conditioner",
+    "tv": "mdi:television",
+    "speaker": "mdi:speaker",
+    "other": "mdi:help-circle-outline",
+    "remote": "mdi:remote"
+  }
+}

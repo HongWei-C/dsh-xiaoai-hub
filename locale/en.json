@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Xiaoai hub",
+    "description": "Opens from a sidebar entry called Xiaoai hub and shows Xiaoai speaker speech recognized in Xiaomi Cloud plus Xiaomi-home devices grouped by room. Each device can be classified as air conditioner, TV, or speaker; card controls update local state only and do not control real devices. DeepSeek, scheduling, and decisions are not connected yet."
+  }
+}

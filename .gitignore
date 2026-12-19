@@ -1,0 +1,60 @@
+# Dependencies / package manager
+node_modules/
+.pnpm-store/
+.npm/
+
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# ---------------------------------------------------------------------------
+# Personal data and runtime state: NEVER commit these
+# ---------------------------------------------------------------------------
+
+# Xiaomi login token. The plugin normally moves it into the DSH credentials
+# service and deletes the temporary file, but an interrupted login can leave it.
+mi.token
+.mi.token
+*.token
+*.token.json
+*.credential
+*.credentials
+credentials*.json
+secrets*.json
+
+# Real Xiaomi account snapshots written by the login script:
+# device list (DID, MAC, local IP, ...), Mi Home rooms, device states and
+# card layouts, per-speaker voice settings, and speaker -> DSH session mapping.
+xiaomi-devices.json
+xiaomi-rooms.json
+devices.json
+device-layouts.json
+voice-settings.json
+speaker-sessions.json
+
+# If XIAOAI_HOME / XIAOAI_TOKEN_PATH points inside this repository, keep the
+# runtime directory and arbitrary token/config dumps out of version control.
+products/tmp/
+runtime/
+.local/
+*.log
+
+# Environment files and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+coverage/
