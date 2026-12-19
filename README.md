@@ -30,8 +30,9 @@
 
 1. 配置项 `pythonPath` 或环境变量 `XIAOAI_PYTHON`
 2. 环境变量 `PYTHON` / `PYTHON3`，以及 `VIRTUAL_ENV` / `CONDA_PREFIX` 对应的虚拟环境
-3. 从当前目录和插件目录向上找到的 `.venv`、`venv` 或 `env`
-4. `PATH` 里的 `python3` / `python`（Windows 最后再试 `py -3`）
+3. `PATH` 里的 `python3` / `python`（Windows 最后再试 `py -3`）
+
+**不会**扫描当前目录、插件目录或上级目录里的 `.venv`/`venv`/`env`，避免误选无关项目的环境；想用项目自己的虚拟环境，请显式设置 `XIAOAI_PYTHON` 或配置 `pythonPath`。
 
 需要显式指定时（例如自己另有虚拟环境）：
 
@@ -93,7 +94,7 @@ $tests = (Get-ChildItem -LiteralPath .\test -Filter '*.test.mjs').FullName
 node --test $tests
 ```
 
-登录相关测试会启动 Python 子进程，使用 `XIAOAI_PYTHON` 或和插件相同的自动发现结果（优先带 aiohttp/yarl 的解释器），不再写死作者机器路径。
+登录相关测试会启动 Python 子进程，使用 `XIAOAI_PYTHON` 或和插件相同的自动发现结果（优先带 aiohttp/yarl 的解释器），不再写死作者机器路径；如果当前环境没有可用 Python（且没有设置 `XIAOAI_PYTHON`），这 4 项登录测试会跳过，其余测试照常运行。
 
 ## 许可
 

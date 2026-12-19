@@ -20,10 +20,7 @@ test('Python 自动发现：VIRTUAL_ENV 候选经探测后返回 sys.executable'
   const executable = join('/venv', 'bin', 'python')
   const path = discoverPythonExecutable({
     env: { VIRTUAL_ENV: '/venv' },
-    cwd: '/work',
-    pluginDir: '/plugin',
     platform: 'linux',
-    exists: () => false,
     spawnSync(command) {
       seen.push(command)
       return command === candidate ? ok(executable) : { status: 1, stdout: '' }
@@ -38,10 +35,7 @@ test('Python 自动发现：优先选依赖齐全的解释器，跳过不可用�
   const executable = join('/deps-venv', 'bin', 'python')
   const path = discoverPythonExecutable({
     env: { PYTHON: '/plain/python', VIRTUAL_ENV: '/deps-venv' },
-    cwd: '/work',
-    pluginDir: '/plugin',
     platform: 'linux',
-    exists: () => false,
     spawnSync(command) {
       seen.push(command)
       if (command === '/plain/python') return ok('/plain/python', false)
@@ -53,29 +47,10 @@ test('Python 自动发现：优先选依赖齐全的解释器，跳过不可用�
   assert.ok(seen.includes('/plain/python'))
 })
 
-test('Python 自动发现：向上找到工作区/插件祖先的 venv，找不到时返回 null 不抛异常', () => {
-  const base = join(process.cwd(), 'nested-test-root')
-  const cwd = join(base, 'child')
-  const pluginDir = join(base, 'plugin')
-  const candidate = join(base, 'venv', 'Scripts', 'python.exe')
-  const found = discoverPythonExecutable({
-    env: {},
-    cwd,
-    pluginDir,
-    platform: 'win32',
-    exists: (value) => value === candidate,
-    spawnSync(command) {
-      if (command === candidate) return ok(candidate)
-      return { status: 1, stdout: '' }
-    },
-  })
-  assert.equal(found, candidate)
+test('Python 自动发现：只认显式环境变量和 PATH，不扫描目录祖先；找不到返回 null', () => {
   assert.equal(discoverPythonExecutable({
     env: {},
-    cwd: '/nowhere',
-    pluginDir: '/nowhere/plugin',
     platform: 'linux',
-    exists: () => false,
     spawnSync: () => ({ status: 1, stdout: '' }),
   }), null)
 })

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { XiaomiLoginSession } from '../lib/login-session.js'
 import { resolvePythonExecutable } from '../lib/python-runtime.js'
 
+const python = resolvePythonExecutable()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function waitFor(fn, timeout = 8000) {
   const start = Date.now()
@@ -19,7 +20,7 @@ async function waitFor(fn, timeout = 8000) {
   throw new Error('timed out waiting for condition')
 }
 
-test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和状态不带密码', async () => {
+test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和状态不带密码', { skip: !python }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'xiaoai-login-test-'))
   const fake = join(dir, 'fake_login_stdio.py')
   await writeFile(fake, [
@@ -73,8 +74,7 @@ test('界面登录会话：密码只通过 stdin，OTP 交互、成功回调和�
   }
 })
 
-test('密码错误 70016「登录验证失败」不误报成验证码错误', () => {
-  const python = resolvePythonExecutable()
+test('密码错误 70016「登录验证失败」不误报成验证码错误', { skip: !python }, () => {
   const source = fileURLToPath(new URL('../bin/xiaoai_login_stdio.py', import.meta.url))
   const code = [
     'import importlib.util, json, sys',

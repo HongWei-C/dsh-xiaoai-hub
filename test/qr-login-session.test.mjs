@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { XiaomiQrLoginSession } from '../lib/qr-login-session.js'
 import { resolvePythonExecutable } from '../lib/python-runtime.js'
 
+const python = resolvePythonExecutable()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function waitFor(fn, timeout = 8000) {
   const start = Date.now()
@@ -17,7 +18,7 @@ async function waitFor(fn, timeout = 8000) {
   throw new Error('timed out waiting for condition')
 }
 
-test('扫码登录会话：二维码事件 → 等待 → 授权/同步 → 保存成功，完成清掉二维码', async () => {
+test('扫码登录会话：二维码事件 → 等待 → 授权/同步 → 保存成功，完成清掉二维码', { skip: !python }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'xiaoai-qr-login-test-'))
   const fake = join(dir, 'fake_qr_login.py')
   await writeFile(fake, [
@@ -54,7 +55,7 @@ test('扫码登录会话：二维码事件 → 等待 → 授权/同步 → 保�
   }
 })
 
-test('扫码登录会话：取消立即回到 idle 并清掉二维码；二维码过期进入可重试 error', async () => {
+test('扫码登录会话：取消立即回到 idle 并清掉二维码；二维码过期进入可重试 error', { skip: !python }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'xiaoai-qr-login-cancel-'))
   const slow = join(dir, 'slow_qr.py')
   const expired = join(dir, 'expired_qr.py')
@@ -68,7 +69,7 @@ test('扫码登录会话：取消立即回到 idle 并清掉二维码；二维�
     'print(json.dumps({"type":"qr","dataUrl":"data:image/png;base64,AAAA","expiresAt":1}), flush=True)',
     'print(json.dumps({"type":"error","code":"qr_expired","message":"二维码已过期，请重新生成。"}), flush=True)',
   ].join('\n'), 'utf8')
-  const base = { tokenPath: join(dir, 'mi.token'), pythonPath: resolvePythonExecutable(), timeoutMs: 20000 }
+  const base = { tokenPath: join(dir, 'mi.token'), pythonPath: python, timeoutMs: 20000 }
   try {
     const session = new XiaomiQrLoginSession({ ...base, scriptPath: slow })
     session.start()
