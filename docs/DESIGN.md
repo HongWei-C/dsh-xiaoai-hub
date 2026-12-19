@@ -80,6 +80,7 @@ DSH 插件：小爱音箱输入进入各自独立的 DSH 对话 session，同时
 3. 如果小米要求短信或邮箱验证码，表单会切成验证码输入；输入后继续。支持取消和超时（5 分钟）。若小米要求 captcha 或手机确认界面，可能失败，重试或改用终端备用方式。
 4. 登录成功后会同时申请 `micoapi` 和 `xiaomiio`，并写 `xiaomi-devices.json`、`xiaomi-rooms.json`。
 5. 两种登录的 token 都会被存进 **DSH credentials 服务**的记录 `dafeiyu-xiaoai/mi-token`（历史键名，为兼容已有登录数据而保留；`grant` 类型），临时 `mi.token` 随即删除。
+6. **micoapi serviceToken 自动续期**：登录拿到的 `micoapi` serviceToken 是短效令牌（约一天），过期后 MiNA 返回 HTTP 401。输入轮询遇到 401/403 时，`XiaomiTokenManager` 用 credentials 里的 `passToken` 按 MiService 的 `serviceLogin → security token service` 流程换新 `micoapi`（内存里手动跟随重定向并收集 `Set-Cookie`），经 `credentials.modifyRecord` 写回后立刻重试一次；并发调用共享同一次续期。小米 STS 有时会瞬时 401/5xx，这种情况不判成登录失效，轮询会继续重试，直到成功或 `passToken` 失效。续期状态写 `work/token-refresh.json`（时间、次数、错误文字和脱敏步骤，不含令牌）。`passToken` 失效（serviceLogin code≠0）时抛 `XIAOMI_RELOGIN_REQUIRED`，输入状态标 `tokenProblem`，面板提示重新扫码登录。HTTP 401/403 归为 `XIAOMI_AUTH`。设备控制用的 `xiaomiio` 暂不自动续期。
 
 **安全说明**：密码方式下，密码只在本机 DSH Host 与登录子进程的内存里经过一次；浏览器提交后表单即清空密码。若浏览器提示保存密码，建议选「不保存」。登录子进程的 stdout 只回传状态，stderr 原始内容不转发。DSH credentials 里的 token 不会展示到界面或日志。登录成功会保存登录时输入的账号名（仅用于页头显示「用户名已登录」），不保存密码；较早的旧 token 没有这个字段，需重新登录一次才会显示用户名。终端登录脚本也写同样的 `username` 字段。扫码方式不经过密码输入，二维码/登录 URL 仅在 Host→本机浏览器状态里短期存在，完成后清掉；仍属于小米非公开账号接口，可能受接口变更/风控/过期影响。
 
@@ -93,7 +94,7 @@ python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 
 - 终端脚本用 getpass 隐藏密码输入；成功后写 `work/mi.token` 和设备/房间清单。插件运行时会把这个文件迁进 DSH credentials 并删除明文文件；如果插件没运行，文件会先留在那里。
 - token / 凭据**不要外传、不要贴进聊天**。清掉 `work/` 里的设备清单不会丢凭据；在 DSH 里删除该 credential 记录或 token 失效才需要重新登录。
-- token 过期时页面会显示「重新登录」按钮，点击打开弹窗重新选择扫码或密码登录。
+- `micoapi` serviceToken 过期会自动续期；只有 `passToken` 也失效时页面才显示「重新登录」按钮，点击打开弹窗重新选择扫码或密码登录。
 
 运行数据默认放在插件仓库内的 `work/`（已 gitignore，启动时自动创建），也可以用环境变量 `XIAOAI_HOME` 改到别处；用 `XIAOAI_TOKEN_PATH` 单独改 token 文件位置。当前会话若使用别的路径，登录时 `--token` 要填同一个。
 
@@ -137,7 +138,8 @@ python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 
 - `index.js`：Host 插件入口，注册 `/api/xiaoai-home/*` 与输入轮询生命周期。
 - `client.js`：Client 侧栏入口（`sidebar.panellist`）与主面板（`main`）。
-- `lib/xiaomi-input.js`：小米云设备/对话记录轮询、去重、InputEvent 规范化。
+- `lib/xiaomi-input.js`：小米云设备/对话记录轮询、去重、InputEvent 规范化；遇到鉴权失败调用 `renewToken` 续期后立即重试一次；`passToken` 失效才把 `loginRequired` 置真。
+- `lib/xiaomi-token.js`：用 `passToken` 调小米账号 serviceLogin + security token service 续 `micoapi` serviceToken 的 Node 端流程（不依赖 Python），以及 `XiaomiTokenManager`（并发合并、写回 credentials、脱敏状态文件）。
 - `lib/speaker-session-bridge.js`：每音箱独立 session 映射/恢复、共享工作区、串行队列、闲置回收。
 - `lib/voice-settings.js`：面板保存的共享工作区与每音箱「允许/禁止接入 DeepSeek」开关（`voice-settings.json`）。
 - `lib/demo-devices.js`：设备清单、房间分组、类别覆盖、持久化与按类型分发。

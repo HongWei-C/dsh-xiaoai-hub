@@ -12,6 +12,7 @@
 - **设备面板**：按小米家房间展示设备并支持拖动排序。原生小爱音箱可调音量/静音，红外空调和电视可真实下发；其它设备仅展示或回退本地状态。
 - **AI 工具**：注册 `xiaoai_ac`、`xiaoai_tv`、`xiaoai_speaker`，agent 可以查询和控制设备。**每次 AI 工具调用（包括 list/status）前都先过局域网安全门**：至少一台账号下的小爱音箱必须在本机同网段、可 ping 通、ARP MAC 与云端一致；不通过就返回错误，不执行任何控制或查询。
 - **账号登录**：面板内支持小米扫码登录或账号密码登录，密码不落盘。
+- **令牌自动续期（语音输入用的 `micoapi`）**：serviceToken 过期导致 MiNA 返回 HTTP 401 时，Host 用登录时保存的 `passToken` 自动换新 `micoapi` 令牌并立即重试，不需要重新扫码；只有 `passToken` 本身失效才提示重新登录。续期有时会被小米 STS 瞬时 401 拒绝，轮询会继续重试直到成功。状态记在 `work/token-refresh.json`（时间、次数、错误文字和脱敏步骤，不含令牌）。全屋设备用的 `xiaomiio` 令牌暂不自动续期。
 
 ## 依赖
 
@@ -81,6 +82,7 @@ export XIAOAI_PYTHON=/path/to/python3
 - **登录提示「未找到可用的 Python 解释器」**：`PATH` 里可能只有 Windows 的应用商店占位（`WindowsApps\python.exe`，0 字节、退出码 9009），或者找到的 Python 没装依赖。请用真实 Python 3 执行 `python -m pip install -r requirements.txt`，并把 `XIAOAI_PYTHON` / 配置项 `pythonPath` 指向它；修改 PATH 或环境变量后需要重启 DSH。
 - **语音工作请求提示先配置共享工作区**：到「音响智能」面板的「共享工作区」填写或选择目录保存；默认不会使用插件所在目录。设备直控不受此限制。
 - **提示「局域网安全门未通过」**：本机必须和至少一台账号下的小爱音箱在同一局域网，且本机 `ping` 可达、ARP MAC 与云端一致；跨网络或没有本地可达音箱时，语音控制、面板控制与 `xiaoai_*` 工具都会被拒绝。
+- **语音突然不进 DSH / 面板报「小米云请求失败：MiNA 设备列表 HTTP 401」**：小米 `micoapi` serviceToken 过期。插件会用 `passToken` 自动续期并重试；轮询期间可能先看到「小米服务令牌续期 HTTP 401」，等小米 STS 恢复后会自动续上并恢复正常。若提示重新扫码登录，说明 `passToken` 也失效了，在面板点「登录」重新扫码即可。`work/token-refresh.json` 里有最近一次续期的结果和脱敏步骤。
 
 ## 安全与边界
 

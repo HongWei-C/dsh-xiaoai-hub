@@ -30,6 +30,7 @@ import { DeviceLayoutStore } from './lib/device-layout.js'
 import { XiaomiLoginSession } from './lib/login-session.js'
 import { XiaomiQrLoginSession } from './lib/qr-login-session.js'
 import { XiaomiInputService } from './lib/xiaomi-input.js'
+import { XiaomiTokenManager } from './lib/xiaomi-token.js'
 import { SpeakerSessionBridge, parseThinkingTrigger } from './lib/speaker-session-bridge.js'
 import { VoiceSettingsStore } from './lib/voice-settings.js'
 import { classifyVoiceIntent } from './lib/voice-intent.js'
@@ -199,6 +200,13 @@ export function apply(ctx, config = {}) {
     await credentials.modifyRecord(CREDENTIAL_KEY, async () => ({ kind: 'grant', payload: token }))
   }
 
+  // serviceToken 过期（MiNA HTTP 401）时用登录时保存的 passToken 自动续期。
+  const tokenManager = new XiaomiTokenManager({
+    readToken: readCredentialToken,
+    writeToken: saveCredentialToken,
+    statusFile: join(home, 'token-refresh.json'),
+  })
+
   /** 把登录脚本写的临时 token 文件搬进 DSH credentials，随后删掉明文文件。 */
   async function absorbTokenFile(info = {}) {
     const raw = await readFile(tokenPath, 'utf8')
@@ -321,6 +329,7 @@ export function apply(ctx, config = {}) {
   const inputService = new XiaomiInputService({
     tokenPath,
     tokenLoader: credentials ? readCredentialToken : null,
+    renewToken: credentials ? (sid, failedServiceToken) => tokenManager.renew(sid, failedServiceToken) : null,
     pollIntervalMs: Number(config.pollIntervalMs) > 0 ? Number(config.pollIntervalMs) : 1500,
     onEvent: async (event) => {
       try {
@@ -573,6 +582,7 @@ export function apply(ctx, config = {}) {
       lanGuard: lanGuard.snapshot(),
       login: loginSession.snapshot(),
       loginQr: qrLoginSession.snapshot(),
+      tokenRenewal: tokenManager.snapshot(),
       layers: {
         input: 'xiaomi-cloud',
         scheduler: 'per-speaker-queue',
