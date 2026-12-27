@@ -359,3 +359,43 @@ test('STS 瞬时 401 不判成登录失效；下一轮自动续期成功后恢�
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('续期期间重新登录换了 token，旧续期结果不会覆盖新登录', async () => {
+  const account = makeXiaomiAccountMock()
+  let stored = {
+    userId: 'u1',
+    passToken: 'pass-1',
+    deviceId: 'DEV-1',
+    micoapi: ['old', 'OLD-MI'],
+    xiaomiio: ['old', 'OLD-IO'],
+  }
+  let releaseGate
+  let reachedGate
+  const gate = new Promise((resolve) => { releaseGate = resolve })
+  const reached = new Promise((resolve) => { reachedGate = resolve })
+  let gated = false
+  const fetchImpl = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('sts.api.io.mi.com/sts?') && !href.includes('/result') && !gated) {
+      gated = true
+      reachedGate()
+      await gate
+    }
+    return account.fetchImpl(url, options)
+  }
+  let writes = 0
+  const manager = new XiaomiTokenManager({
+    readToken: async () => structuredClone(stored),
+    writeToken: async (next) => { writes += 1; stored = structuredClone(next) },
+    fetchImpl,
+    logger: { info() {}, warn() {} },
+  })
+  const pending = manager.renew('micoapi', 'OLD-MI')
+  await reached
+  stored = { ...stored, micoapi: ['login-ssec', 'LOGIN-MICOAPI'] }
+  releaseGate()
+  const result = await pending
+  assert.equal(result.micoapi[1], 'LOGIN-MICOAPI')
+  assert.equal(stored.micoapi[1], 'LOGIN-MICOAPI')
+  assert.equal(writes, 0, '不能用旧登录态续出来的结果覆盖新登录')
+})

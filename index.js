@@ -16,7 +16,7 @@
  *   POST /api/xiaoai-home/login/cancel
  */
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { readFile, unlink } from 'node:fs/promises'
+import { readFile, stat, unlink } from 'node:fs/promises'
 import { join, resolve as resolvePath } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -207,19 +207,76 @@ export function apply(ctx, config = {}) {
     statusFile: join(home, 'token-refresh.json'),
   })
 
-  /** 把登录脚本写的临时 token 文件搬进 DSH credentials，随后删掉明文文件。 */
+  let absorbInFlight = null
+  let lastTokenFileWarn = ''
+
+  /**
+   * 把登录脚本写的临时 token 文件搬进 DSH credentials，随后删掉明文文件。
+   * 同一时刻只跑一次；文件已被另一次接管（例如 watcher 先吃掉了）时，
+   * 只要 credentials 里已有记录就按成功返回，不把面板登录误报成保存失败。
+   */
   async function absorbTokenFile(info = {}) {
-    const raw = await readFile(tokenPath, 'utf8')
-    const token = JSON.parse(raw)
-    const username = info && typeof info.username === 'string' ? info.username.trim() : ''
-    if (username) token.username = username.slice(0, 80)
-    if (credentials) {
-      await saveCredentialToken(token)
+    if (absorbInFlight) return await absorbInFlight
+    const run = (async () => {
+      let raw
       try {
-        await unlink(tokenPath)
-      } catch {
-        /* 文件可能已删除；credentials 记录已是权威来源 */
+        raw = await readFile(tokenPath, 'utf8')
+      } catch (error) {
+        if (error && error.code === 'ENOENT') {
+          const existing = await readCredentialToken()
+          if (existing) return existing
+        }
+        throw error
       }
+      const token = JSON.parse(raw)
+      if (!token || typeof token !== 'object' || Array.isArray(token)) throw new Error('token 文件格式不对')
+      const username = info && typeof info.username === 'string' ? info.username.trim() : ''
+      if (username) token.username = username.slice(0, 80)
+      if (credentials) {
+        await saveCredentialToken(token)
+        try {
+          await unlink(tokenPath)
+        } catch {
+          /* 文件可能已删除；credentials 记录已是权威来源 */
+        }
+      }
+      return token
+    })()
+    absorbInFlight = run
+    try {
+      return await run
+    } finally {
+      if (absorbInFlight === run) absorbInFlight = null
+    }
+  }
+
+  /**
+   * 终端备用登录脚本只写 work/mi.token，不会通知正在运行的插件。
+   * 定时瞄一眼该文件，确认写完（mtime 超过 0.8 秒没动）且面板登录流程空闲时再接管。
+   * 面板自己的登录在完成时会直接调 absorbTokenFile，不会和这里抢。
+   */
+  async function tryAbsorbTokenFile() {
+    if (!credentials || absorbInFlight) return false
+    if (loginSession.isActive() || qrLoginSession.isActive()) return false
+    let info
+    try {
+      info = await stat(tokenPath)
+    } catch {
+      return false
+    }
+    if (Date.now() - info.mtimeMs < 800) return false
+    try {
+      await absorbTokenFile()
+      lastTokenFileWarn = ''
+      console.log('[dsh-xiaoai-hub] 已接管登录脚本写的 token 文件')
+      return true
+    } catch (error) {
+      const message = String((error && error.message) || error || '未知错误')
+      if (message !== lastTokenFileWarn) {
+        lastTokenFileWarn = message
+        console.warn('[dsh-xiaoai-hub] 读取登录脚本写的 token 文件失败：' + message)
+      }
+      return false
     }
   }
 
@@ -544,13 +601,6 @@ export function apply(ctx, config = {}) {
     // AI 查询音响状态时也按需拉一次；不恢复常驻轮询。
     if (kind === 'speaker') await speakerService.refreshAll({ force: false })
   }, console, ensureLocalDeviceControl)
-
-  // 把之前终端脚本留下的 mi.token 迁进 credentials（如果有的话）。
-  if (credentials) {
-    readFile(tokenPath, 'utf8')
-      .then(absorbTokenFile)
-      .catch(() => { /* 没有旧 token 文件，或已迁移 */ })
-  }
 
   const snapshot = async () => {
     deviceStore.refreshInventoryIfChanged()
@@ -990,10 +1040,22 @@ export function apply(ctx, config = {}) {
   }
 
   ctx.effect(() => {
-    inputService.start()
-    speakerService.start()
-    speakerSessions.start()
+    let disposed = false
+    let tokenFileTimer = null
+    // 先接管终端备用登录留下的 work/mi.token（若有），再开始轮询，避免旧 token 的续期和它抢写。
+    // 之后定时看一眼，终端登录脚本正在运行时也能被接管。
+    void (async () => {
+      await tryAbsorbTokenFile()
+      if (disposed) return
+      inputService.start()
+      speakerService.start()
+      speakerSessions.start()
+      tokenFileTimer = setInterval(() => { void tryAbsorbTokenFile() }, 1500)
+      tokenFileTimer.unref?.()
+    })()
     return () => {
+      disposed = true
+      if (tokenFileTimer) clearInterval(tokenFileTimer)
       inputService.stop().catch(() => {})
       speakerService.stop().catch(() => {})
       void speakerSessions.disposeAll().catch(() => {})

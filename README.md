@@ -82,6 +82,7 @@ export XIAOAI_PYTHON=/path/to/python3
 - **登录提示「未找到可用的 Python 解释器」**：`PATH` 里可能只有 Windows 的应用商店占位（`WindowsApps\python.exe`，0 字节、退出码 9009），或者找到的 Python 没装依赖。请用真实 Python 3 执行 `python -m pip install -r requirements.txt`，并把 `XIAOAI_PYTHON` / 配置项 `pythonPath` 指向它；修改 PATH 或环境变量后需要重启 DSH。
 - **语音工作请求提示先配置共享工作区**：到「音响智能」面板的「共享工作区」填写或选择目录保存；默认不会使用插件所在目录。设备直控不受此限制。
 - **提示「局域网安全门未通过」**：本机必须和至少一台账号下的小爱音箱在同一局域网，且本机 `ping` 可达、ARP MAC 与云端一致；跨网络或没有本地可达音箱时，语音控制、面板控制与 `xiaoai_*` 工具都会被拒绝。
+- **终端脚本登录了但面板还显示未登录 / 拖动卡片提示「尚未登录小米账号」**：卡片布局按小米账号保存，没读到登录凭据时 `POST /layout` 会返回这个错误。运行中的插件每 1.5 秒会检查终端登录脚本留下的 `work/mi.token` 并自动接管，稍等 1~2 秒即可恢复，不用重启 DSH；登录按钮统一在页头右上角。
 - **语音突然不进 DSH / 面板报「小米云请求失败：MiNA 设备列表 HTTP 401」**：小米 `micoapi` serviceToken 过期。插件会用 `passToken` 自动续期并重试；轮询期间可能先看到「小米服务令牌续期 HTTP 401」，等小米 STS 恢复后会自动续上并恢复正常。若提示重新扫码登录，说明 `passToken` 也失效了，在面板点「登录」重新扫码即可。`work/token-refresh.json` 里有最近一次续期的结果和脱敏步骤。
 
 ## 安全与边界

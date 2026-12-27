@@ -1443,7 +1443,6 @@ window.__ModuleLoader__.load({
       '.xiaoai-login-fallback{margin-top:10px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.xiaoai-login-fallback summary{cursor:pointer}',
       '.xiaoai-login-open-btn{height:30px;min-width:76px;padding:0 14px;font-size:12px}',
-      '.xiaoai-login-call{display:flex;justify-content:center;padding:4px 0 2px}',
       '.xiaoai-modal-backdrop{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.48);backdrop-filter:blur(2px)}',
       '.xiaoai-login-modal{width:min(420px,100%);max-height:min(700px,calc(100vh - 40px));overflow:auto;padding:16px 18px 18px;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 20px 60px rgba(0,0,0,.35)}',
       '.xiaoai-login-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}',
@@ -2937,14 +2936,14 @@ window.__ModuleLoader__.load({
                   },
                   h(RefreshIcon, { spinning: refreshing }),
                 ),
-                !tokenPresent
+                (!tokenPresent || needsLogin)
                   ? h('button', {
                       type: 'button',
                       className: 'xiaoai-btn xiaoai-btn-primary xiaoai-login-open-btn',
                       onClick: () => setLoginOpen(true),
                     }, needsLogin && input && input.phase === 'error' ? '重新登录' : '登录')
                   : null,
-                input && input.tokenPresent
+                input && input.tokenPresent && !needsLogin
                   ? h('button', {
                       type: 'button',
                       className: 'xiaoai-btn xiaoai-logout-btn',
@@ -2995,17 +2994,6 @@ window.__ModuleLoader__.load({
                   ),
                   input && input.error && !needsLogin
                     ? h('div', { className: 'xiaoai-error', role: 'status' }, input.error)
-                    : null,
-                  needsLogin
-                    ? h(
-                        'div',
-                        { className: 'xiaoai-login-call' },
-                        h('button', {
-                          type: 'button',
-                          className: 'xiaoai-btn xiaoai-btn-primary xiaoai-login-open-btn',
-                          onClick: () => setLoginOpen(true),
-                        }, input.phase === 'error' ? '重新登录' : '登录'),
-                      )
                     : null,
                   h(VoiceSettingsBox, {
                     settings: voiceSettings,
