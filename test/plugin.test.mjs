@@ -88,6 +88,7 @@ test('Host 插件：注册路由、状态接口、演示设备操作与输入轮
     assert.equal(state.login.phase, 'idle')
     assert.equal(state.input.phase, 'unconfigured')
     assert.equal(state.input.loginRequired, true)
+    assert.deepEqual(state.xiaomiioAuth, { reauthRequired: false, at: null })
     assert.deepEqual(state.devices.devices.map((d) => d.kind).sort(), ['ac', 'other', 'speaker', 'tv'])
     assert.equal(state.devices.simulated, true)
     assert.equal(state.devices.rooms[0].name, '大厅')

@@ -207,6 +207,23 @@ export function apply(ctx, config = {}) {
     statusFile: join(home, 'token-refresh.json'),
   })
 
+  // xiaomiio（全屋设备）不做自动续期：授权过期时 MiioClient 标出 reauthRequired，
+  // 面板直接提示重新扫码登录；重新扫码保存新凭据或退出登录后清掉。
+  let xiaomiioAuth = { required: false, at: null }
+  const markXiaomiioAuthError = () => {
+    if (xiaomiioAuth.required) return
+    xiaomiioAuth = { required: true, at: Date.now() }
+    console.warn('[dsh-xiaoai-hub] xiaomiio 授权已过期，请在小爱中枢面板重新扫码登录')
+  }
+  const markXiaomiioAuthOk = () => {
+    if (xiaomiioAuth.required) xiaomiioAuth = { required: false, at: null }
+  }
+  const createMiioClient = (token) => new MiioClient({
+    token,
+    onAuthError: markXiaomiioAuthError,
+    onAuthOk: markXiaomiioAuthOk,
+  })
+
   let absorbInFlight = null
   let lastTokenFileWarn = ''
 
@@ -234,6 +251,7 @@ export function apply(ctx, config = {}) {
       if (username) token.username = username.slice(0, 80)
       if (credentials) {
         await saveCredentialToken(token)
+        markXiaomiioAuthOk()
         try {
           await unlink(tokenPath)
         } catch {
@@ -380,7 +398,7 @@ export function apply(ctx, config = {}) {
 
   const lanGuard = new LanGuard({
     getToken: readCredentialToken,
-    createMiio: (token) => new MiioClient({ token }),
+    createMiio: createMiioClient,
   })
 
   const inputService = new XiaomiInputService({
@@ -426,14 +444,17 @@ export function apply(ctx, config = {}) {
     store: deviceStore,
     getToken: readCredentialToken,
     pollIntervalMs: Number(config.speakerPollIntervalMs) > 0 ? Number(config.speakerPollIntervalMs) : 3000,
+    createMiio: createMiioClient,
   })
   const acService = new AcService({
     store: deviceStore,
     getToken: readCredentialToken,
+    createMiio: createMiioClient,
   })
   const tvService = new TvService({
     store: deviceStore,
     getToken: readCredentialToken,
+    createMiio: createMiioClient,
   })
 
   async function refreshDeviceState(id) {
@@ -449,7 +470,7 @@ export function apply(ctx, config = {}) {
       try {
         const token = await readCredentialToken()
         if (!token || !token.xiaomiio) return { ok: false, error: '尚未登录小米账号' }
-        const list = await new MiioClient({ token }).deviceList()
+        const list = await createMiioClient(token).deviceList()
         const raw = list.find((x) => String(x.did) === device.id)
         if (!raw) return { ok: false, error: '小米云设备列表里没有找到这台空调' }
         let updated = deviceStore.setDeviceOnline(device.id, !!raw.isOnline) || device
@@ -633,6 +654,7 @@ export function apply(ctx, config = {}) {
       login: loginSession.snapshot(),
       loginQr: qrLoginSession.snapshot(),
       tokenRenewal: tokenManager.snapshot(),
+      xiaomiioAuth: { reauthRequired: xiaomiioAuth.required, at: xiaomiioAuth.at },
       layers: {
         input: 'xiaomi-cloud',
         scheduler: 'per-speaker-queue',
@@ -1001,6 +1023,7 @@ export function apply(ctx, config = {}) {
       qrLoginSession.cancel()
       try {
         if (credentials) await credentials.deleteRecord(CREDENTIAL_KEY)
+        markXiaomiioAuthOk()
         try { await unlink(tokenPath) } catch { /* 可能已经迁走或不存在 */ }
         try { await unlink(devicesFile) } catch { /* 没有缓存 */ }
         try { await unlink(roomsFile) } catch { /* 没有缓存 */ }

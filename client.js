@@ -2819,6 +2819,8 @@ window.__ModuleLoader__.load({
         if (speaker.deviceId) speakerControlByDevice.set(String(speaker.deviceId), speaker)
       }
       const needsLogin = !!input && (input.phase === 'unconfigured' || input.loginRequired)
+      // xiaomiio（全屋设备）不做自动续期：过期时 Host 会置位，面板直接要求重新扫码登录。
+      const xiaomiioReauthRequired = !!(state && state.xiaomiioAuth && state.xiaomiioAuth.reauthRequired)
       const roomDisplayName = function (room) {
         return room && room.name === '未分配' ? '未分类' : ((room && room.name) || '未分类')
       }
@@ -2936,14 +2938,16 @@ window.__ModuleLoader__.load({
                   },
                   h(RefreshIcon, { spinning: refreshing }),
                 ),
-                (!tokenPresent || needsLogin)
+                (!tokenPresent || needsLogin || xiaomiioReauthRequired)
                   ? h('button', {
                       type: 'button',
                       className: 'xiaoai-btn xiaoai-btn-primary xiaoai-login-open-btn',
                       onClick: () => setLoginOpen(true),
-                    }, needsLogin && input && input.phase === 'error' ? '重新登录' : '登录')
+                    }, xiaomiioReauthRequired
+                      ? '重新扫码登录'
+                      : (needsLogin && input && input.phase === 'error' ? '重新登录' : '登录'))
                   : null,
-                input && input.tokenPresent && !needsLogin
+                input && input.tokenPresent && !needsLogin && !xiaomiioReauthRequired
                   ? h('button', {
                       type: 'button',
                       className: 'xiaoai-btn xiaoai-logout-btn',
@@ -2963,6 +2967,15 @@ window.__ModuleLoader__.load({
                 err,
                 ' ',
                 h('button', { type: 'button', className: 'xiaoai-retry', onClick: load, title: '重新读取状态' }, '刷新状态'),
+              )
+            : null,
+          xiaomiioReauthRequired
+            ? h(
+                'div',
+                { className: 'xiaoai-error xiaoai-error-banner', role: 'alert' },
+                '全屋设备授权已过期，请重新扫码登录（空调、电视和音箱状态查询需要重新授权）。',
+                ' ',
+                h('button', { type: 'button', className: 'xiaoai-retry', onClick: () => setLoginOpen(true) }, '重新扫码登录'),
               )
             : null,
           !state && !err ? h('div', { className: 'xiaoai-panel xiaoai-loading' }, '正在读取小爱中枢状态…') : null,
@@ -3095,7 +3108,7 @@ window.__ModuleLoader__.load({
                 toast ? h('div', { className: 'xiaoai-toast', role: 'status' }, toast) : null,
                 loginOpen
                   ? h(LoginDialog, {
-                      expired: input.phase === 'error',
+                      expired: (input && input.phase === 'error') || xiaomiioReauthRequired,
                       login: state.login,
                       loginQr: state.loginQr,
                       onStart: startLogin,
