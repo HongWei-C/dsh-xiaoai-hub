@@ -491,7 +491,7 @@ test('语音意图路由：设备控制直接执行不创建工作会话，播�
     assert.deepEqual(executed, [{ deviceId: 'ac1', deviceName: '客厅空调', kind: 'ac', action: 'set_temperature', args: { temperature: 26 } }])
     assert.equal(agents.created.length, 0, '设备控制不创建也不进入工作会话')
     assert.equal(bridge.snapshot().sessions.length, 0)
-    assert.deepEqual(spoken, ['客厅空调，目标温度 26°C'])
+    assert.deepEqual(spoken, ['客厅空调，目标温度26°C'])
     assert.equal(bridge.snapshot().deviceIntents, 1)
     assert.equal(bridge.snapshot().deviceActions, 1)
 
@@ -537,7 +537,7 @@ test('工作类语音进原 session，结束后取助手回复并按对应音箱
     await bridge.flush()
     assert.equal(agents.created.length, 2)
     assert.equal(spoken.length, 1, '只有开启播报的那台音箱朗读')
-    assert.deepEqual(spoken[0], { speakerKey: a.speakerKey, text: '计算完成，答案是 42。' })
+    assert.deepEqual(spoken[0], { speakerKey: a.speakerKey, text: '计算完成，答案是42。' })
     assert.equal(bridge.snapshot().workReplies, 2)
     assert.equal(bridge.snapshot().spoken, 1)
     await bridge.disposeAll()
@@ -839,7 +839,7 @@ test('长任务到达播报时限：只发一次超时提醒，不再进度、�
     bridge.enqueue({ ...event, text: '思考 做一件会超时的长任务' })
     await waitFor(() => spoken.some((text) => text.includes('任务已超过')))
     const atTimeout = spoken.length
-    assert.match(spoken.at(-1), /任务已超过 1 分钟.*不再播报/)
+    assert.match(spoken.at(-1), /任务已超过1分钟.*不再播报/)
     assert.ok(spoken.slice(0, -1).every((text) => text.includes('任务进行中')))
     const agent = [...agents.live.values()][0]
     agent.finish()
@@ -1085,7 +1085,7 @@ test('音量二次确认：69%直接执行，70%以上先确认；确认/取消�
     bridge.enqueue({ ...event, text: '思考 把客厅音箱音量调到90%' })
     await bridge.flush()
     assert.equal(executed.length, 1, '90% 未确认前不执行')
-    assert.match(spoken.at(-1), /需要确认.*音量调到 90%.*确定.*取消.*不用唤醒词/)
+    assert.match(spoken.at(-1), /需要确认.*音量调到90%.*确定.*取消.*不用唤醒词/)
     assert.equal(bridge.snapshot().pendingConfirmations, 1)
     assert.equal(bridge.snapshot().confirmationsRequested, 1)
     assert.equal(bridge.snapshot().deviceIntents, 1)
@@ -1095,7 +1095,7 @@ test('音量二次确认：69%直接执行，70%以上先确认；确认/取消�
     await bridge.flush()
     assert.equal(executed.length, 2, '直接说「确定」就执行原来的音量动作')
     assert.equal(spoken.length, confirmBefore + 1)
-    assert.equal(spoken.at(-1), '音量已调到 90%。')
+    assert.equal(spoken.at(-1), '音量已调到90%。')
     assert.equal(bridge.snapshot().confirmationsConfirmed, 1)
     assert.equal(bridge.snapshot().pendingConfirmations, 0)
 

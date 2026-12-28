@@ -18,7 +18,7 @@ test('长回复语音精炼：用默认模型做一次口播摘要，输出去 M
     llm,
     defaultSelection: () => ({ provider: 'deepseek-account', model: 'deepseek-flash' }),
   })
-  assert.equal(summary, '完成了，结果是 42。 详情已写入文件。')
+  assert.equal(summary, '完成了，结果是42。详情已写入文件。')
   assert.equal(captured.provider, 'deepseek-account')
   assert.equal(captured.model, 'deepseek-flash')
   assert.equal(captured.temperature, 0.2)

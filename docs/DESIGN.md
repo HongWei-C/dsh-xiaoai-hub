@@ -147,7 +147,7 @@ python ./plugin/dsh-xiaoai-hub/bin/xiaoai_login.py
 - `lib/device-tools.js`：把三类控制接口注册成 DSH Agent 工具。
 - `lib/miio-client.js`、`lib/mina-client.js`、`lib/speaker-service.js`：原生小爱音箱的 MIoT 属性读取 / 文本指令、MiNA 音量写入、按需查询和设置后 30 秒确认窗口（5 秒后每 3 秒重试）。
 - `lib/speaker-service.js` 的 `speak()` / `lib/mina-client.js` 的 `textToSpeech()`：通过 MiNA `mibrain / text_to_speech` 让指定原生小爱音箱朗读文本。
-- `lib/voice-intent.js`：把语音正文交给 DSH 默认模型做一次性 JSON 意图分类（设备写动作 / 不支持提示 / 工作类），设备 id/action/参数全部白名单校验；`lib/speech-text.js`：取本轮最后 assistant 文本并整理成适合朗读的文本（去 Markdown/代码、限长）；`lib/voice-summary.js`：长回复用独立配置模型压成口播摘要（超120字才调用，失败回退本地截断）；`lib/lan-guard.js`：语音入口局域网安检（本机网段 + ping + ARP MAC 对云端），失败直接拒绝唤醒词事件。
+- `lib/voice-intent.js`：把语音正文交给 DSH 默认模型做一次性 JSON 意图分类（设备写动作 / 不支持提示 / 工作类），设备 id/action/参数全部白名单校验；`lib/speech-text.js`：取本轮最后 assistant 文本并整理成适合朗读的文本（去 Markdown/代码、限长）；清理后去掉中文与数字/英文之间残留的半角空格（避免 TTS 乱停顿），来源/引用类链接标签不朗读，换行/列表项转为句读，超长截断优先落在句末标点；`lib/voice-summary.js`：长回复用独立配置模型压成口播摘要（超120字才调用，失败回退本地截断）；`lib/lan-guard.js`：语音入口局域网安检（本机网段 + ping + ARP MAC 对云端），失败直接拒绝唤醒词事件。
 - `lib/ac-service.js`：`miir.aircondition.ir02` 的红外真实下发：turn-on/off 动作、fan-speed ± 动作、`ir-temperature` / `ir-mode` 属性写；云端接受后仅更新本地最后下发状态。
 - `lib/tv-service.js`：`miir.tv.ir01` 的红外真实下发：电源/音量/静音/信号源循环切换，无回读，本地仅记最后状态。
 - `icons/`：图标素材统一目录（`plugin.svg` 为插件图标；`devices/{ac,tv,speaker,other}.svg` 为类型兜底图标；`devices/models/<model>.svg` 为具体型号图标，已内置 9 个型号的 MDI 映射，见 `device-models.json`；许可 `LICENSE-MDI.txt`）。Host 通过 `/api/xiaoai-home/icons` 提供给客户端，客户端按「型号图标 → 类型兜底 → 内联线描」顺序取图。约定见 `icons/README.md`。

@@ -123,12 +123,26 @@ test('助手回复播报文本：取本轮最后一条文本，去掉 Markdown/�
     },
   }
   assert.equal(extractAssistantReply(agent, 0), '**新回复**，[链接](https://x.test)')
-  assert.equal(toSpeechText('## 结果\n- **完成了** `code`'), '结果 完成了 code')
+  assert.equal(toSpeechText('## 结果\n- **完成了** `code`'), '结果。完成了code')
   assert.equal(toSpeechText('```js\nconsole.log(1)\n```'), '回复里有代码或长内容，请到会话里查看。')
   const long = toSpeechText('一'.repeat(500))
   assert.ok(long.includes('完整内容请到会话里查看'))
   assert.ok(long.length <= 200, '语音播报含提示语的总长度也不超过 200 字')
   assert.ok(toSpeechText('一'.repeat(80), 50).length <= 50)
+
+  // 真实语音复现：Markdown 强调去掉后不能在中文/数字间留下会让 TTS 乱停顿的空格；
+  // 「来源」引用链接不朗读；换行/列表要有句读而不是连读成一段。
+  const realtime = toSpeechText(
+    '下一次闰五月出现在 **2028 年**（农历戊申年，猴年）。2028 年的闰五月是“小月”，共 29 天，从公历 **6 月 23 日到 7 月 21 日**。[来源](https://wapbaike.baidu.com/item/2028%E5%B9%B4/7710219#1)',
+  )
+  assert.equal(
+    realtime,
+    '下一次闰五月出现在2028年（农历戊申年，猴年）。2028年的闰五月是“小月”，共29天，从公历6月23日到7月21日。',
+  )
+  assert.equal(toSpeechText('结果如下：\n- 第一项\n- 第二项'), '结果如下：第一项。第二项')
+  const cut = toSpeechText('第一句完整。' + '后面'.repeat(40), 50)
+  assert.equal(cut.endsWith('完整内容请到会话里查看。'), true)
+  assert.ok(cut.includes('第一句完整。完整内容'), '截断落在句末标点后')
 })
 
 test('音量二次确认阈值：set_volume / volume_up 目标音量达到 70% 才需要，69% 及其它动作不需要', () => {
