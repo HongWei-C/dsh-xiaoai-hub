@@ -4,7 +4,7 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from './temp-dir.js'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { apply } from '../index.js'
+import { apply, inject } from '../index.js'
 
 function makeReq({ method = 'GET', url, headers = {}, body = null }) {
   const req = Readable.from(body === null ? [] : [Buffer.from(JSON.stringify(body), 'utf8')])
@@ -32,6 +32,12 @@ function makeRes() {
     done,
   }
 }
+
+test('Host 插件：声明 credentials 依赖，冷启动等凭据服务就绪后再 apply', () => {
+  // 只靠 apply 里的 ctx.get('credentials') 在冷启动竞态下会拿到 undefined，导致每次重启都显示未登录。
+  assert.ok(inject.includes('credentials'))
+  assert.ok(inject.includes('webServer'))
+})
 
 test('Host 插件：注册路由、状态接口、演示设备操作与输入轮询生命周期', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'xiaoai-plugin-test-'))

@@ -38,7 +38,9 @@ import { summarizeSpeech } from './lib/voice-summary.js'
 import { LanGuard } from './lib/lan-guard.js'
 
 export const name = 'dsh-xiaoai-hub'
-export const inject = ['webServer']
+// credentials 必须在 inject 里：冷启动时 credentials-local 可能还没激活，
+// 只靠 apply 里的 ctx.get('credentials') 会拿到 undefined，之后一直当成没登录。
+export const inject = ['webServer', 'credentials']
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const WORKSPACE = join(HERE, '..', '..')
